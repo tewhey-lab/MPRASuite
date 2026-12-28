@@ -1,0 +1,2 @@
+library,step,replicate,celltype,material,fastq_1,fastq_2
+second,match,,,,../../golden/pipeline/micro/satmut_ratio/R1.fastq,../../golden/pipeline/micro/satmut_ratio/R2.fastq

@@ -1,0 +1,6 @@
+Intercept
+condition_A549_vs_DNA
+condition_GM12878_vs_DNA
+condition_HepG2_vs_DNA
+condition_K562_vs_DNA
+condition_SKNSH_vs_DNA

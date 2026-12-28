@@ -1,0 +1,152 @@
+// Every way to enter and leave the workflow, as a stub run. stub.config makes mprasuite and preseq fail if they are called.
+
+nextflow_pipeline {
+
+    name 'Stub runs'
+    script 'main.nf'
+    config 'tests/nextflow/stub.config'
+    options '-stub'
+
+    test('match') {
+        when {
+            params {
+                input = "$projectDir/tests/nextflow/data/samplesheet.csv"
+                reference = "$projectDir/tests/nextflow/data/reference.fa"
+                satmut_attributes = "$projectDir/tests/nextflow/data/satmut_attributes.tsv"
+                step = 'match'
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            assert workflow.success
+            assert Runs.processes(metaDir) == [MATCH: 1, QC_MATCH: 1, REPORT: 1]
+        }
+    }
+
+    test('match, from the legacy list alone') {
+        when {
+            params {
+                match_acc_id = "$projectDir/tests/nextflow/data/match_acc_id.txt"
+                reference = "$projectDir/tests/nextflow/data/reference.fa"
+                preseq = true
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            assert workflow.success
+            assert Runs.processes(metaDir) == [MATCH: 1, PRESEQ: 1, QC_MATCH: 1, REPORT: 1]
+        }
+    }
+
+    test('match and count: attributes are missing, so there is no model') {
+        when {
+            params {
+                input = "$projectDir/tests/nextflow/data/samplesheet.csv"
+                reference = "$projectDir/tests/nextflow/data/reference.fa"
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            assert workflow.success
+            assert Runs.processes(metaDir) == [MATCH: 1, QC_MATCH: 1, COUNT_BARCODES: 5, COUNT_COMPILE: 1, QC_COUNT: 1, REPORT: 1]
+        }
+    }
+
+    test('count, from the legacy list and a dictionary') {
+        when {
+            params {
+                count_acc_id = "$projectDir/tests/nextflow/data/count_acc_id.txt"
+                library = 'OLA'
+                dictionary = "$projectDir/tests/nextflow/data/dictionary.ct.parsed"
+                step = 'count'
+                write_tags = true
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            assert workflow.success
+            assert Runs.processes(metaDir) == [COUNT_BARCODES: 5, COUNT_COMPILE: 1, QC_COUNT: 1, REPORT: 1]
+        }
+    }
+
+    test('count and model, from a dictionary') {
+        when {
+            params {
+                input = "$projectDir/tests/nextflow/data/samplesheet.csv"
+                dictionary = "$projectDir/tests/nextflow/data/dictionary.ct.parsed"
+                attributes = "$projectDir/tests/nextflow/data/attributes.tsv"
+                step = 'count,model'
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            assert workflow.success
+            assert Runs.processes(metaDir) == [COUNT_BARCODES: 5, COUNT_COMPILE: 1, QC_COUNT: 1, MODEL: 1, REPORT: 1]
+        }
+    }
+
+    test('model, from a count table') {
+        when {
+            params {
+                library = 'OLA'
+                counts = "$projectDir/tests/nextflow/data/OLA.count"
+                condition = "$projectDir/tests/nextflow/data/OLA_condition.txt"
+                attributes = "$projectDir/tests/nextflow/data/attributes.tsv"
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            assert workflow.success
+            assert Runs.processes(metaDir) == [MODEL: 1, REPORT: 1]
+        }
+    }
+
+    test('match, count and model') {
+        when {
+            params {
+                input = "$projectDir/tests/nextflow/data/samplesheet.csv"
+                reference = "$projectDir/tests/nextflow/data/reference.fa"
+                attributes = "$projectDir/tests/nextflow/data/attributes.tsv"
+                step = 'match,count,model'
+                preseq = true
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            assert workflow.success
+            assert Runs.processes(metaDir) == [MATCH: 1, PRESEQ: 1, QC_MATCH: 1, COUNT_BARCODES: 5, COUNT_COMPILE: 1, QC_COUNT: 1, MODEL: 1, REPORT: 1]
+        }
+    }
+
+    test('model and other methods, from a count table') {
+        when {
+            params {
+                library = 'OLA'
+                counts = "$projectDir/tests/nextflow/data/OLA.count"
+                condition = "$projectDir/tests/nextflow/data/OLA_condition.txt"
+                attributes = "$projectDir/tests/nextflow/data/attributes.tsv"
+                mpralm = true
+                mpranalyze = true
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            assert workflow.success
+            assert Runs.processes(metaDir) == [MODEL: 1, EXPORT_COUNTS: 1, MPRALM: 1, MPRANALYZE: 1, COMPARE_METHODS: 1, REPORT: 1]
+        }
+    }
+
+    test('three libraries that start at different steps') {
+        when {
+            params {
+                input = "$projectDir/tests/nextflow/data/two_libraries.csv"
+                libraries = "$projectDir/tests/nextflow/data/libraries.csv"
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            assert workflow.success
+            assert Runs.processes(metaDir) == [MATCH: 1, QC_MATCH: 1, COUNT_BARCODES: 4, COUNT_COMPILE: 2, QC_COUNT: 2, MODEL: 2, REPORT: 3]
+        }
+    }
+}

@@ -1,0 +1,11 @@
+nextflow_pipeline {
+
+    name 'Input tables'
+    script 'tests/nextflow/input_cases.nf'
+
+    test('every invalid input gives its message') {
+        then {
+            assert workflow.success
+        }
+    }
+}

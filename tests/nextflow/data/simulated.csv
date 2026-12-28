@@ -1,0 +1,11 @@
+library,step,replicate,celltype,material,fastq_1,fastq_2
+SIM,match,,,,../../golden/pipeline/match/plain/input/SIM_L001_R1.fastq.gz,../../golden/pipeline/match/plain/input/SIM_L001_R2.fastq.gz
+SIM,match,,,,../../golden/pipeline/match/plain/input/SIM_L002_R1.fastq.gz,../../golden/pipeline/match/plain/input/SIM_L002_R2.fastq.gz
+SIM,count,plasmid_r1,DNA,DNA,../../golden/pipeline/match/plain/input/counts/plasmid_r1_L001.fastq.gz,
+SIM,count,plasmid_r1,DNA,DNA,../../golden/pipeline/match/plain/input/counts/plasmid_r1_L002.fastq.gz,
+SIM,count,plasmid_r2,DNA,DNA,../../golden/pipeline/match/plain/input/counts/plasmid_r2_L001.fastq.gz,
+SIM,count,plasmid_r2,DNA,DNA,../../golden/pipeline/match/plain/input/counts/plasmid_r2_L002.fastq.gz,
+SIM,count,k562_r1,K562,RNA,../../golden/pipeline/match/plain/input/counts/k562_r1_L001.fastq.gz,
+SIM,count,k562_r1,K562,RNA,../../golden/pipeline/match/plain/input/counts/k562_r1_L002.fastq.gz,
+SIM,count,k562_r2,K562,RNA,../../golden/pipeline/match/plain/input/counts/k562_r2_L001.fastq.gz,
+SIM,count,k562_r2,K562,RNA,../../golden/pipeline/match/plain/input/counts/k562_r2_L002.fastq.gz,

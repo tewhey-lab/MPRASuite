@@ -1,0 +1,35 @@
+#!/usr/bin/env nextflow
+
+include { checkParameters ; commandOptions ; helpText ; stopOn } from './subworkflows/local/parameters'
+include { planLibraries } from './subworkflows/local/inputs'
+include { announce ; recordRun } from './subworkflows/local/records'
+include { MPRASUITE } from './workflows/mprasuite'
+
+workflow {
+    main:
+    def values = checkParameters(params, workflow.commandLine)
+    if (values.help) {
+        println(helpText())
+        exit(0)
+    }
+    def plan = planLibraries(values)
+    def commands = ['match', 'count-barcodes', 'count-compile', 'qc-count', 'model']
+    def options = commands.collectEntries { command -> [command, commandOptions(command, values)] }
+    def methods = ['mpralm', 'mpranalyze'].findAll { method -> values[method] }
+    if (methods && !plan.any { library -> 'model' in library.steps })
+        stopOn(["--${methods.join(' and --')} needs the results of the model, but the model does not run for any library"])
+    options.export = values.mpranalyze ? "--barcodes --pools ${values.mpranalyze_pools}" : ''
+    options.mpranalyze = "--replicates ${values.mpranalyze_replicates}"
+    announce(plan, values)
+    recordRun(plan, values, options)
+
+    MPRASUITE(plan, options, values.preseq, methods)
+
+    // toString: older versions of Nextflow cannot store the version object that the text would otherwise refer to
+    def pipeline_versions = "Workflow:\n    MPRASuite: ${workflow.manifest.version}\n    Nextflow: ${workflow.nextflow.version}\n".toString()
+    channel.topic('versions')
+        .map { versions -> versions.text }
+        .unique()
+        .mix(channel.of(pipeline_versions))
+        .collectFile(name: 'software_versions.yml', storeDir: "${values.outdir}/pipeline_info", sort: true)
+}

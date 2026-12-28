@@ -1,0 +1,11 @@
+#!/bin/bash
+# Stands in for preseq in the workflow tests. Without arguments it prints its version, like the real one. Exits with
+# $PRESEQ_STATUS after leaving a partial file, if that is set.
+if [ $# -eq 0 ]; then
+    printf 'Program: preseq\nVersion: 0.0-fake\n'
+    exit 0
+fi
+[ "$1 $2 $4 $6 $7 $8 $9 ${10} ${11} ${12}" = "lc_extrap -H -o -s 25000000 -n 1000 -e 1000000000 -D" ] || { echo "unexpected arguments: $*" >&2; exit 64; }
+printf 'TOTAL_READS\tEXPECTED_DISTINCT\n' > "$5"
+[ "${PRESEQ_STATUS:-0}" -eq 0 ] || echo 'ERROR: max count before zero is less than min required count (4)' >&2
+exit "${PRESEQ_STATUS:-0}"

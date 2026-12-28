@@ -1,0 +1,71 @@
+{
+  "date": "2026-12-23",
+  "version": "2.0.0.dev0",
+  "setting": {
+    "library": {
+      "reads": 2000000,
+      "seed": 1,
+      "variants": 3000,
+      "satmut-positions": 0,
+      "samples": "DNA:4,K562:4",
+      "reads-per-barcode": 6,
+      "count-depth": 4,
+      "rna-only-oligos": 0
+    },
+    "threads": 16,
+    "cpu": "Intel(R) Xeon(R) Gold 6150 CPU @ 2.70GHz"
+  },
+  "steps": {
+    "match": {
+      "original": {
+        "wall_s": 157.77,
+        "cpu_s": 637.4,
+        "peak_mb": 2208
+      },
+      "encode-2022-12": {
+        "wall_s": 21.17,
+        "cpu_s": 317.88,
+        "peak_mb": 813
+      },
+      "v2": {
+        "wall_s": 9.17,
+        "cpu_s": 131.62,
+        "peak_mb": 764
+      }
+    },
+    "count": {
+      "original": {
+        "wall_s": 257.19,
+        "cpu_s": 256.7,
+        "peak_mb": 448
+      },
+      "encode-2022-12": {
+        "wall_s": 4.29,
+        "cpu_s": 12.71,
+        "peak_mb": 99
+      },
+      "v2": {
+        "wall_s": 4.23,
+        "cpu_s": 14.22,
+        "peak_mb": 135
+      }
+    },
+    "model": {
+      "original": {
+        "wall_s": 122.48,
+        "cpu_s": 363.12,
+        "peak_mb": 1168
+      },
+      "encode-2022-12": {
+        "wall_s": 3.15,
+        "cpu_s": 10.05,
+        "peak_mb": 219
+      },
+      "v2": {
+        "wall_s": 2.85,
+        "cpu_s": 6.1,
+        "peak_mb": 222
+      }
+    }
+  }
+}

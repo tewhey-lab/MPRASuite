@@ -1,0 +1,4 @@
+library,reference,attributes,satmut_attributes,dictionary,counts,condition
+OLA,reference.fa,attributes.tsv,satmut_attributes.tsv,,,
+OLB,,,,dictionary.ct.parsed,,
+OLC,,attributes.tsv,,,OLA.count,OLA_condition.txt

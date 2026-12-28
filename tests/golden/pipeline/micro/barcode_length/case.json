@@ -1,0 +1,83 @@
+{
+  "why": "The linker is searched from position 18 to 22. A shorter barcode is completed with linker bases; a longer one loses its first bases, although the counting step reads the first 20, so that it is never counted. v2 finds the linker anywhere, and reports the first 20 bases, as the counting step sees them.",
+  "satmut": false,
+  "layout": {
+    "orientation": 2,
+    "barcode_length": 20,
+    "link_size": 38,
+    "end_link_size": 16,
+    "barcode_offset": 0
+  },
+  "not_reproduced": "",
+  "v2": {
+    "AACCATACTTCTTGTAATCT": {
+      "oligos": "oligoA",
+      "counts": "2",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    },
+    "AATCGCCGGGTGACAGTCTC": {
+      "oligos": "oligoA",
+      "counts": "2",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    },
+    "ACCTTACGAGACATAAGGAT": {
+      "oligos": "oligoA",
+      "counts": "2",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    },
+    "ACGGATCAGCTTACGTTTTA": {
+      "oligos": "oligoA",
+      "counts": "2",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    },
+    "AAGAGACCCTTTTTTATACC": {
+      "oligos": "oligoA",
+      "counts": "2",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    },
+    "ACAGAGCATGCTAGACTTCC": {
+      "oligos": "oligoA",
+      "counts": "2",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    },
+    "ACGAGCTAACCAGCTTAGAA": {
+      "oligos": "oligoA",
+      "counts": "2",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    }
+  },
+  "corrected": {
+    "AACCATACTTCTTGTAATCT": null,
+    "GAGCTAACCAGCTTAGAAGC": null,
+    "AGAGACCCTTTTTTATACCC": null,
+    "AGAGCATGCTAGACTTCCCA": null,
+    "AAGAGACCCTTTTTTATACC": {
+      "oligos": "oligoA",
+      "counts": "2",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    },
+    "ACAGAGCATGCTAGACTTCC": {
+      "oligos": "oligoA",
+      "counts": "2",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    }
+  }
+}

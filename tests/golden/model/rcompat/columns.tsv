@@ -1,0 +1,7 @@
+ID	integer	md-tag	1kg	only_T	alleles	largest integer	too large	missing	blank	quoted	spaces	dup	dup 	dup.1	if	_u	.5x	.ok	
+a	1	1	T	T	T	2147483647	2147483648	NA		"x y"	 lead	1	1	1	Inf	1.	tRUE	1	1:2
+b	2	2.50	F	T	A	1	1	NA		"a""b"	trail 	2	2	2	-Inf	.5	true	X	3
+c	007	1e5	TRUE	T		2	2	NA		c	in side	3	3	3	NaN	5e-324	false	22	4
+d		 3 		T	NA	3	3	NA		d	x	4	4	4	1.0	1E3	F	01	5
+e	NA	NA	NA	T	TRUE	4	4	NA		"NA"	y	5	5	5	2	0.1	T	Y	6
+f	+5	-0	FALSE	T	F	5	12345678901234567	NA		f	z	6	6	6	3	100000

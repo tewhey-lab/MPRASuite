@@ -1,0 +1,5 @@
+library,reference,attributes,satmut_attributes,dictionary,counts,condition
+OL111,/data/OL111/oligos.fa.gz,/data/OL111/OL111.attributes,,,,
+OL112,/data/OL112/oligos.fa.gz,/data/OL112/OL112.attributes,/data/OL112/OL112_satmut.attributes,,,
+OL113,,/data/OL113/OL113.attributes,,/data/OL113/OL113.merged.match.enh.mapped.barcode.ct.parsed.gz,,
+OL114,,/data/OL114/OL114.attributes,,,/data/OL114/OL114.count,/data/OL114/OL114_condition.txt

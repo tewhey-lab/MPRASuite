@@ -1,0 +1,12 @@
+mode=deseq
+counts=OL26_A549_allelic.counts.tsv
+samples=OL26_A549_allelic.samples.tsv
+formula=~ material + material:sample.n + material:allele
+size_factors=1
+versus=materialRNA.allelealt,materialDNA.allelealt
+R=4.1.2
+DESeq2=1.34.0
+locfit=1.5.9.4
+BLAS=libopenblasp-r0.3.8.so
+OPENBLAS_CORETYPE=SkylakeX
+OPENBLAS_NUM_THREADS=4

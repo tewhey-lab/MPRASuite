@@ -1,0 +1,5 @@
+293T-r1	293T
+293T-r2	293T
+plasmid_r1	DNA
+K562_r1	K562
+plasmid_r2	DNA

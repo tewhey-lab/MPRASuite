@@ -1,0 +1,4 @@
+library,reference,satmut_attributes,dictionary
+plain,../../golden/pipeline/match/plain/input/SIM_reference.fa.gz,,
+satmut,../../golden/pipeline/match/satmut/input/SIM_reference.fa.gz,../../golden/pipeline/match/satmut/input/SIM_attributes.tsv,
+counted,,,../../golden/pipeline/match/plain/v1.0.2/SIM.merged.match.enh.mapped.barcode.ct.parsed.gz

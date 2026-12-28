@@ -1,0 +1,19 @@
+{
+  "why": "The last record has a barcode of its own and is reported correctly.",
+  "satmut": false,
+  "layout": {
+    "orientation": 2,
+    "barcode_length": 20,
+    "link_size": 38,
+    "end_link_size": 16,
+    "barcode_offset": 0
+  },
+  "not_reproduced": "",
+  "v2": {
+    "TTTTTTTTTTTTTTTTTTAC": {
+      "oligos": "oligoB",
+      "error": "0.005"
+    }
+  },
+  "corrected": {}
+}

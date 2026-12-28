@@ -1,0 +1,103 @@
+--- MPRAmodel_20221220_5c7386f.R
++++ repaired.R
+@@ -169,4 +169,6 @@
+   attribute_ids <- (attributesData[attributesData$ctrl_exp==negCtrlName,])$ID
+   full_attribute_ids <- attributesData$ID
++  # repaired: controls that share their sequence with another oligo, "(a;b)", had no part in the normalisation
++  if(method == "ssn" | method == "nc") attribute_ids <- rownames(countsData)[sapply(rownames(countsData), function(r) any(strsplit(gsub("^\\(|\\)$", "", r), ";")[[1]] %in% attribute_ids))]
+   #count_data <- oligoIsolate(countsData)
+   count_data <- countsData
+@@ -174,4 +176,6 @@
+   colnames(count_data) <- row.names(cond_data)
+ 
++  # repaired: method ro looked at the last cell type only, and at oligos with attributes only
++  KEEP <- rownames(dds_results)
+   for(celltype in levels(cond_data$condition)){
+     if(celltype=="DNA" | celltype %in% exclList) next
+@@ -195,6 +199,7 @@
+     # Remove outliers for normalization
+     if(method == "ro"){
+-      temp_outputA_neg <- temp_outputA[full_attribute_ids,]
++      temp_outputA_neg <- temp_outputA[KEEP,]
+       attribute_ids <- row.names(temp_outputA_neg[!is.na(temp_outputA_neg$pvalue) & temp_outputA_neg$pvalue>0.001,])
++      KEEP <- attribute_ids
+     }
+   }
+@@ -297,4 +302,6 @@
+ dataOut <- function(countsData, attributesData, conditionData, exclList = c(), altRef = T, file_prefix, method = 'ss',negCtrlName="negCtrl",
+                     tTest=T, DEase=T, cSkew=T, correction="BH", cutoff=0.01, upDisp=T, prior=F, paired=F){
++  # repaired: the GLM table ignored `correction`, see `P` below
++  CORRECTION <<- correction
+   counts_data <- countsData[,c("Barcode","Oligo",rownames(conditionData))]
+   message(paste0(colnames(counts_data), collapse = "\t"))
+@@ -342,4 +349,6 @@
+     
+     counts_norm <- counts(dds_results, normalized = T)
++    # repaired: the unpaired GLM took the depth of a sample for a property of each allele
++    SF <<- sizeFactors(dds_results)
+     
+     write.table(counts_norm,paste0("results/", file_prefix, "_", fileDate(),"_",celltype, "_normalized_counts.out"), quote = F, sep = "\t")
+@@ -352,4 +361,9 @@
+ 
+     outputA <- results(dds_results, contrast=c("condition",celltype,"DNA"), cooksCutoff=F, independentFiltering=F)
++    # repaired: oligos without reads in plasmid or RNA had a fold change
++    raw <- counts(dds_results, normalized=F)
++    silent <- rowSums(raw[, cond_data$condition=="DNA"])==0 | rowSums(raw[, cond_data$condition==celltype])==0
++    for(k in c("log2FoldChange","lfcSE","stat","pvalue")) outputA[[k]][silent] <- NA
++    outputA$padj <- p.adjust(outputA$pvalue, method="BH")
+ 
+     temp_outputB <- results(dds_results_orig, contrast=c("condition",celltype,"DNA"), cooksCutoff=F, independentFiltering=F)
+@@ -422,5 +436,6 @@
+             plas_ids$rep <- rownames(conditionData)[which(conditionData$condition=="DNA")]
+             
+-            for(id in cell_ids$rep){
++            # repaired: plasmid replicates were ranked by the barcodes of the wrong samples
++            for(id in plas_ids$rep){
+               # message(id)
+               # message(sum(counts_data[,id] > 0))
+@@ -626,4 +641,6 @@
+   }
+   out2$LogSkew_SE <- sqrt(out2$A_log2FC_SE^2+out2$B_log2FC_SE^2)
++  # repaired: p-values were joined by position
++  t_pvalue <- t_pvalue[match(out2$comb, snp_data_ctdata_pairs$comb[evens])]
+   out2$Skew_logP <- ifelse(is.na(t_pvalue), 0, -log10(t_pvalue))
+ 
+@@ -685,5 +702,6 @@
+   out$A_logPadj_BH[out$A_logPadj_BH < 0] <- 0
+   out$A_logPadj_BH[out$A_logPadj_BH == Inf] <- max(out$A_logPadj_BH[is.finite(out$A_logPadj_BH)])
+-  out$A_logPadj_BF <- -log10(out$A_logP*(nrow(snp_data_pairs)/2))
++  # repaired: the Bonferroni factor included half of the oligos that are in no pair
++  out$A_logPadj_BF <- -log10(out$A_logP*(length(pairs_ids)/2))
+   out$A_logP <- -log10(out$A_logP)
+   out$A_logP[is.na(out$A_logP)] <- 0
+@@ -697,5 +715,6 @@
+   out$B_logPadj_BH[out$B_logPadj_BH < 0] <- 0
+   out$B_logPadj_BH[out$B_logPadj_BH == Inf] <- max(out$B_logPadj_BH[is.finite(out$B_logPadj_BH)])
+-  out$B_logPadj_BF <- -log10(out$B_logP*(nrow(snp_data_pairs)/2))
++  # repaired: the Bonferroni factor included half of the oligos that are in no pair
++  out$B_logPadj_BF <- -log10(out$B_logP*(length(pairs_ids)/2))
+   out$B_logP <- -log10(out$B_logP)
+   out$B_logP[is.na(out$B_logP)] <- 0
+@@ -765,4 +784,5 @@
+   if(paired==F){
+     design(dds) <- ~material + allele + material:allele
++    sizeFactors(dds) <- as.numeric(SF[as.character(samps$sample)])
+ 
+     dds <- DESeq(dds, fitType = "local", minReplicatesForReplace = Inf)
+@@ -804,4 +824,8 @@
+   colnames(res.diff) <- c("Log2Skew","Skew_SE","skewStat","Skew_logP","Skew_logFDR")
+   
++  # repaired: variants of which an allele has no reads had a skew
++  at <- match(ids_comp, out$ID)
++  res.diff[is.na(out$A_log2FC[at]) | is.na(out$B_log2FC[at]),] <- NA
++  res.diff$Skew_logFDR <- p.adjust(res.diff$Skew_logP, method="BH")
+   res.diff$Skew_logP <- -log10(as.data.frame(res.diff)$Skew_logP)
+   res.diff$Skew_logFDR <- -log10(as.data.frame(res.diff)$Skew_logFDR)
+@@ -816,5 +840,6 @@
+   glm_stats <- res_comp
+   glm_stats$p_orig <- 10^(-glm_stats$Skew_logP)
+-  glm_stats$OE <- ifelse(glm_stats$A_logPadj_BH > OE_threshold | glm_stats$B_logPadj_BH > OE_threshold, T, F)
++  P <- glm_stats[paste0(c("A_logPadj_", "B_logPadj_"), CORRECTION)]
++  glm_stats$OE <- ifelse(P[[1]] > OE_threshold | P[[2]] > OE_threshold, T, F)
+   
+   glm_update <- glm_stats[which(glm_stats$OE),c("ID","p_orig")]

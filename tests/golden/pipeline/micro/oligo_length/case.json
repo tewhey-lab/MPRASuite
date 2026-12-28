@@ -1,0 +1,38 @@
+{
+  "why": "Oligos of 50 to 210 bases are accepted. The merged read must have 100 bases.",
+  "satmut": false,
+  "layout": {
+    "orientation": 2,
+    "barcode_length": 20,
+    "link_size": 38,
+    "end_link_size": 16,
+    "barcode_offset": 0
+  },
+  "not_reproduced": "",
+  "v2": {
+    "AACCATACTTCTTGTAACAG": null,
+    "AATCGCCGGGTGACAGTCTA": null,
+    "ACCTTACGAGACATAAGGAG": {
+      "counts": "2",
+      "flag": "2"
+    },
+    "ACGGATCAGCTTACGTTTTA": {
+      "counts": "2",
+      "flag": "2"
+    },
+    "AGAGACCCTTTTTTATACCC": {
+      "oligos": "oligoA",
+      "counts": "2",
+      "flag": "0",
+      "error": "0.045"
+    },
+    "AGAGCATGCTAGACTTCCCA": {
+      "oligos": "oligoA",
+      "counts": "2",
+      "flag": "0",
+      "error": "0.050"
+    },
+    "AGCTAACCAGCTTAGAAGCA": null
+  },
+  "corrected": {}
+}

@@ -1,0 +1,11 @@
+mode=deseq
+counts=OL26_WTC11.counts.tsv
+samples=OL26_WTC11.samples.tsv
+formula=~ condition
+pair=condition,WTC11,DNA
+R=4.1.2
+DESeq2=1.34.0
+locfit=1.5.9.4
+BLAS=libopenblasp-r0.3.8.so
+OPENBLAS_CORETYPE=SkylakeX
+OPENBLAS_NUM_THREADS=4

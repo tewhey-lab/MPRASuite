@@ -1,0 +1,10 @@
+library,step,replicate,celltype,material,fastq_1,fastq_2
+OL111,match,,,,/data/run1/OL111_dGFP_S91_L007_R1_001.fastq.gz,/data/run1/OL111_dGFP_S91_L007_R2_001.fastq.gz
+OL111,match,,,,/data/run1/OL111_dGFP_S91_L008_R1_001.fastq.gz,/data/run1/OL111_dGFP_S91_L008_R2_001.fastq.gz
+OL111,count,Plasmid_r1,DNA,DNA,/data/run2/OL111_Plasmid_r1_S19_R1_001.fastq.gz,
+OL111,count,Plasmid_r1,DNA,DNA,/data/run3/OL111_Plasmid_r1_S19_R1_001.fastq.gz,
+OL111,count,Plasmid_r2,DNA,DNA,/data/run2/OL111_Plasmid_r2_S20_R1_001.fastq.gz,
+OL111,count,Plasmid_r3,DNA,DNA,/data/run2/OL111_Plasmid_r3_S21_R1_001.fastq.gz,
+OL111,count,K562_r1,K562,RNA,/data/run2/OL111_K562_r1_S22_R1_001.fastq.gz,
+OL111,count,K562_r2,K562,RNA,/data/run2/OL111_K562_r2_S23_R1_001.fastq.gz,
+OL111,count,K562_r3,K562,RNA,/data/run2/OL111_K562_r3_S24_R1_001.fastq.gz,

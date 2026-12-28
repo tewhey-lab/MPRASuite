@@ -1,0 +1,102 @@
+{
+  "why": "In saturation mode the limit is 50% between mutants of one parent, unless both align without errors; else 10%. Oligos without a parent (NA) count as mutants of one parent in v1.0.2, and as unrelated in the dev version. Exactly 10% and 50% are dropped. v2 has the limit of 30% instead of 50%, and sees from the sequences who is related.",
+  "satmut": true,
+  "layout": {
+    "orientation": 2,
+    "barcode_length": 20,
+    "link_size": 38,
+    "end_link_size": 16,
+    "barcode_offset": 0
+  },
+  "not_reproduced": "",
+  "v2": {
+    "AACCATACTTCTTGTAACAG": {
+      "flag": "0",
+      "reads": "11",
+      "counts": "10"
+    },
+    "AATCGCCGGGTGACAGTCTA": {
+      "flag": "1",
+      "reads": "10",
+      "counts": "9,1"
+    },
+    "ACCTTACGAGACATAAGGAG": {
+      "flag": "1",
+      "reads": "15",
+      "counts": "10,5"
+    },
+    "ACGGATCAGCTTACGTTTTA": {
+      "flag": "1",
+      "reads": "16",
+      "counts": "10,6"
+    },
+    "AGAGACCCTTTTTTATACCC": {
+      "flag": "1",
+      "reads": "30",
+      "counts": "20,10"
+    },
+    "AGAGCATGCTAGACTTCCCA": {
+      "flag": "1",
+      "reads": "31",
+      "counts": "20,11"
+    },
+    "AGCTAACCAGCTTAGAAGCA": {
+      "flag": "0",
+      "reads": "11",
+      "counts": "10"
+    },
+    "ATCAGCTCAACCTACTTAGT": {
+      "flag": "1",
+      "reads": "12",
+      "counts": "10,2"
+    },
+    "ATGGAGTTTAAGGGGTTTTG": {
+      "flag": "0",
+      "reads": "11",
+      "counts": "10"
+    },
+    "ATGGATTTGAGTGTGGTCTG": {
+      "flag": "1",
+      "reads": "15",
+      "counts": "10,5"
+    },
+    "ATTACGACCTAGGTTTAGCG": {
+      "flag": "1",
+      "reads": "16",
+      "counts": "10,6"
+    },
+    "CATTGTTCTCAGCAAGTGCT": {
+      "flag": "0",
+      "reads": "11",
+      "counts": "10"
+    },
+    "CATTTGTACTGTACCGCTTA": {
+      "flag": "0",
+      "reads": "13",
+      "counts": "10"
+    },
+    "CCAAATTCAGGGTAGTTCAA": {
+      "flag": "0",
+      "reads": "11",
+      "counts": "10"
+    },
+    "CCTTTCCACGGTGTGGGTAT": {
+      "flag": "1",
+      "reads": "12",
+      "counts": "10,2"
+    },
+    "CGCTCTGTTGGCATCGATCG": {
+      "flag": "1",
+      "reads": "6",
+      "counts": "3,3"
+    }
+  },
+  "corrected": {
+    "ATGGATTTGAGTGTGGTCTG": {
+      "flag": "1",
+      "oligos": "oligoB,oligoD",
+      "counts": "10,5",
+      "reads": "15"
+    }
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "seed": 909,
+  "options": {
+    "reads": 24000,
+    "reads_per_barcode": 6.0,
+    "read_length": 150,
+    "lanes": 2,
+    "variants": 24,
+    "satmut_positions": 40,
+    "samples": "DNA:3,K562:3,HepG2:3",
+    "count_depth": 10.0,
+    "rna_only_oligos": 3
+  },
+  "oligo_ids": 392,
+  "reference_sequences": 380,
+  "molecules": 4085,
+  "read_classes": {
+    "regular": 22405,
+    "swap": 117,
+    "fusion": 106,
+    "nolinker": 116,
+    "foreign": 110,
+    "uncalled": 231,
+    "short": 221,
+    "clean": 694
+  },
+  "count_reads": {
+    "plasmid_r1": 43011,
+    "plasmid_r2": 32288,
+    "plasmid_r3": 36805,
+    "k562_r1": 152032,
+    "k562_r2": 132938,
+    "k562_r3": 112682,
+    "hepg2_r1": 128388,
+    "hepg2_r2": 130570,
+    "hepg2_r3": 172966
+  },
+  "rna_only": [
+    "(5:92514094:A:C:R:wL;5:92514194:G:T:R:wR)",
+    "4:165825779:A:G:A:wC:mA94G",
+    "5:140504350:C:T:A:wC"
+  ]
+}

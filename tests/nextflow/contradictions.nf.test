@@ -1,0 +1,11 @@
+nextflow_pipeline {
+
+    name 'Options'
+    script 'tests/nextflow/contradiction_cases.nf'
+
+    test('options that exclude each other give their message, as with the commands') {
+        then {
+            assert workflow.success
+        }
+    }
+}

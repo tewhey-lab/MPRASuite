@@ -1,0 +1,26 @@
+{
+  "why": "As last_record_same_oligo, but the last record belongs to another oligo of the same barcode, which is then reported with the first oligo's alignment.",
+  "satmut": false,
+  "layout": {
+    "orientation": 2,
+    "barcode_length": 20,
+    "link_size": 38,
+    "end_link_size": 16,
+    "barcode_offset": 0
+  },
+  "not_reproduced": "",
+  "v2": {
+    "TTTTTTTTTTTTTTTTTTAC": {
+      "flag": "1",
+      "counts": "1,1"
+    }
+  },
+  "corrected": {
+    "TTTTTTTTTTTTTTTTTTAC": {
+      "flag": "1",
+      "oligos": "oligoB,oligoA",
+      "counts": "1,1",
+      "error": "0.000,0.010"
+    }
+  }
+}

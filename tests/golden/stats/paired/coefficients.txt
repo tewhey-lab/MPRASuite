@@ -1,0 +1,12 @@
+Intercept
+material_RNA_vs_DNA
+materialDNA.sample.nB
+materialRNA.sample.nB
+materialDNA.sample.nC
+materialRNA.sample.nC
+materialDNA.sample.nD
+materialRNA.sample.nD
+materialDNA.sample.nE
+materialRNA.sample.nE
+materialDNA.allelealt
+materialRNA.allelealt

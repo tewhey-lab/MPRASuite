@@ -1,0 +1,4 @@
+#!/bin/bash
+# mprasuite of this source tree, without installing it. scripts/dev-build.sh makes the compiled module that it needs.
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
+PYTHONPATH=$root/python exec python3 -m mprasuite.cli "$@"

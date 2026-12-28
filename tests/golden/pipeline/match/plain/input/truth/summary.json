@@ -1,0 +1,34 @@
+{
+  "seed": 26,
+  "options": {
+    "reads": 12000,
+    "reads_per_barcode": 5.0,
+    "read_length": 150,
+    "lanes": 2,
+    "variants": 60,
+    "satmut_positions": 0,
+    "samples": "DNA:2,K562:2",
+    "count_depth": 3.0,
+    "rna_only_oligos": 0
+  },
+  "oligo_ids": 324,
+  "reference_sequences": 310,
+  "molecules": 2461,
+  "read_classes": {
+    "regular": 11087,
+    "swap": 52,
+    "fusion": 52,
+    "nolinker": 54,
+    "foreign": 65,
+    "uncalled": 108,
+    "short": 116,
+    "clean": 466
+  },
+  "count_reads": {
+    "plasmid_r1": 8835,
+    "plasmid_r2": 7245,
+    "k562_r1": 14667,
+    "k562_r2": 15823
+  },
+  "rna_only": []
+}

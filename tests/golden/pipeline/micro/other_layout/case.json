@@ -1,0 +1,37 @@
+{
+  "why": "A 16-base barcode, a 30-base linker and a 12-base end linker (options since v1.0.2).",
+  "satmut": false,
+  "layout": {
+    "orientation": 2,
+    "barcode_length": 16,
+    "link_size": 30,
+    "end_link_size": 12,
+    "barcode_offset": 0
+  },
+  "not_reproduced": "",
+  "v2": {
+    "AACCATACTTCTTGTA": {
+      "oligos": "oligoA",
+      "counts": "2",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    },
+    "GAATCGCCGGGTGACA": {
+      "oligos": "oligoB",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    }
+  },
+  "corrected": {
+    "AATCGCCGGGTGACAG": null,
+    "GAATCGCCGGGTGACA": {
+      "oligos": "oligoB",
+      "counts": "1",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    }
+  }
+}

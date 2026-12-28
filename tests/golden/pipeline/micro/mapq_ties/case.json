@@ -1,0 +1,38 @@
+{
+  "why": "Two reads of one barcode align to the same oligo with the same error but different mapping quality, which sorts before the CIGAR string, and as text: 15 comes before 3.",
+  "satmut": false,
+  "layout": {
+    "orientation": 2,
+    "barcode_length": 20,
+    "link_size": 38,
+    "end_link_size": 16,
+    "barcode_offset": 0
+  },
+  "not_reproduced": "",
+  "v2": {
+    "AACCATACTTCTTGTAACAG": {
+      "oligos": "oligoA",
+      "counts": "2",
+      "error": "0.005"
+    },
+    "AATCGCCGGGTGACAGTCTA": {
+      "oligos": "oligoA2",
+      "counts": "2",
+      "error": "0.005"
+    },
+    "ACCTTACGAGACATAAGGAG": {
+      "oligos": "oligoA,oligoA2",
+      "counts": "1,1",
+      "flag": "1",
+      "error": "0.000,0.005"
+    }
+  },
+  "corrected": {
+    "ACCTTACGAGACATAAGGAG": {
+      "oligos": "oligoA,oligoA2",
+      "counts": "1,1",
+      "flag": "1",
+      "error": "0.000,0.005"
+    }
+  }
+}

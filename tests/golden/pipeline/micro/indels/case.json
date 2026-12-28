@@ -1,0 +1,81 @@
+{
+  "why": "Insertions and deletions, alone and in runs, near the ends and inside: error, CIGAR and tag.",
+  "satmut": false,
+  "layout": {
+    "orientation": 2,
+    "barcode_length": 20,
+    "link_size": 38,
+    "end_link_size": 16,
+    "barcode_offset": 0
+  },
+  "not_reproduced": "",
+  "v2": {
+    "AACCATACTTCTTGTAACAG": {
+      "counts": "1",
+      "flag": "0",
+      "oligos": "oligoA",
+      "error": "0.005"
+    },
+    "AATCGCCGGGTGACAGTCTA": {
+      "counts": "1",
+      "flag": "0",
+      "oligos": "oligoA",
+      "error": "0.010"
+    },
+    "ACCTTACGAGACATAAGGAG": {
+      "counts": "1",
+      "flag": "0",
+      "oligos": "oligoA",
+      "error": "0.050"
+    },
+    "ACGGATCAGCTTACGTTTTA": {
+      "counts": "1",
+      "flag": "2"
+    },
+    "AGAGACCCTTTTTTATACCC": {
+      "counts": "1",
+      "flag": "0",
+      "oligos": "oligoA",
+      "error": "0.050"
+    },
+    "AGAGCATGCTAGACTTCCCA": {
+      "counts": "1",
+      "flag": "0",
+      "oligos": "oligoA",
+      "error": "0.020"
+    },
+    "AGCTAACCAGCTTAGAAGCA": {
+      "counts": "1",
+      "flag": "0",
+      "oligos": "oligoA",
+      "error": "0.020"
+    },
+    "ATCAGCTCAACCTACTTAGT": {
+      "counts": "1",
+      "flag": "0",
+      "oligos": "oligoA",
+      "error": "0.015"
+    },
+    "ATGGAGTTTAAGGGGTTTTG": {
+      "counts": "1",
+      "flag": "0",
+      "oligos": "oligoA",
+      "error": "0.015"
+    },
+    "ATGGATTTGAGTGTGGTCTG": {
+      "counts": "1",
+      "flag": "0",
+      "oligos": "oligoA",
+      "error": "0.020"
+    },
+    "ATTACGACCTAGGTTTAGCG": {
+      "counts": "1",
+      "flag": "2"
+    },
+    "CATTGTTCTCAGCAAGTGCT": {
+      "counts": "1",
+      "flag": "2"
+    }
+  },
+  "corrected": {}
+}

@@ -1,0 +1,23 @@
+# Conda environment with MPRASuite, used by `-profile conda`. It compiles the package from the source tree that this file
+# belongs to, for which it needs the Rust and C compilers and the zlib headers.
+#   conda env create -n mprasuite -f containers/environment.yml
+# Nextflow keeps an environment for as long as this file does not change. The version in the name makes it build a new one
+# for a new release; after changing the source code in between, delete work/conda.
+name: mprasuite-2.0.0.dev0
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.12
+  - numpy>=1.26
+  - pandas>=2.1
+  - scipy>=1.11
+  - matplotlib-base>=3.8
+  - click>=8.1
+  - jinja2>=3.1
+  - rust>=1.85
+  - c-compiler
+  - zlib
+  - pip
+  - pip:
+      - ..

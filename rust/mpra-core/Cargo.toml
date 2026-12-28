@@ -1,0 +1,21 @@
+[package]
+name = "mpra-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+ahash = "0.8.17"
+anyhow = "1.0.105"
+crossbeam-channel = "0.5.17"
+flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs"] }
+hashbrown = "0.17.2"
+libc = "0.2.192"
+memchr = "2.8.4"
+rayon = "1.12.0"
+serde = { version = "1.0.230", features = ["derive"] }
+
+[build-dependencies]
+cc = "1.15.0"

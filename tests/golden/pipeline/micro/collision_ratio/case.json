@@ -1,0 +1,70 @@
+{
+  "why": "The minor oligo of a barcode is dropped if it has at most 10% of the reads of the major one. Exactly 10% is dropped, a tie is kept. The total keeps the dropped reads.",
+  "satmut": false,
+  "layout": {
+    "orientation": 2,
+    "barcode_length": 20,
+    "link_size": 38,
+    "end_link_size": 16,
+    "barcode_offset": 0
+  },
+  "not_reproduced": "",
+  "v2": {
+    "AACCATACTTCTTGTAACAG": {
+      "flag": "0",
+      "reads": "11",
+      "counts": "10"
+    },
+    "AATCGCCGGGTGACAGTCTA": {
+      "flag": "1",
+      "reads": "10",
+      "counts": "9,1"
+    },
+    "ACCTTACGAGACATAAGGAG": {
+      "flag": "0",
+      "reads": "22",
+      "counts": "20"
+    },
+    "ACGGATCAGCTTACGTTTTA": {
+      "flag": "1",
+      "reads": "21",
+      "counts": "19,2"
+    },
+    "AGAGACCCTTTTTTATACCC": {
+      "flag": "0",
+      "reads": "33",
+      "counts": "30"
+    },
+    "AGAGCATGCTAGACTTCCCA": {
+      "flag": "1",
+      "reads": "32",
+      "counts": "29,3"
+    },
+    "AGCTAACCAGCTTAGAAGCA": {
+      "flag": "1",
+      "reads": "8",
+      "counts": "4,4"
+    },
+    "ATCAGCTCAACCTACTTAGT": {
+      "flag": "1",
+      "reads": "9",
+      "counts": "3,3,3"
+    },
+    "ATGGAGTTTAAGGGGTTTTG": {
+      "flag": "0",
+      "reads": "12",
+      "counts": "10"
+    },
+    "ATGGATTTGAGTGTGGTCTG": {
+      "flag": "1",
+      "reads": "13",
+      "counts": "10,2,1"
+    },
+    "ATTACGACCTAGGTTTAGCG": {
+      "flag": "0",
+      "reads": "12",
+      "counts": "11"
+    }
+  },
+  "corrected": {}
+}

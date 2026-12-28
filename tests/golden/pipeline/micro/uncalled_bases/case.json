@@ -1,0 +1,88 @@
+{
+  "why": "N in the barcode is kept, N in the linker hides it, N in the oligo is a mismatch; in the overlap the called base wins whatever its quality. v2 rejects the first and accepts the second.",
+  "satmut": false,
+  "layout": {
+    "orientation": 2,
+    "barcode_length": 20,
+    "link_size": 38,
+    "end_link_size": 16,
+    "barcode_offset": 0
+  },
+  "not_reproduced": "",
+  "v2": {
+    "AACCATACTTCTTGTAACAG": {
+      "oligos": "oligoC",
+      "counts": "1",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    },
+    "AACNATACTTCTTGTAACAG": null,
+    "AATCGCCGGGTGACAGTCTA": {
+      "oligos": "oligoC",
+      "counts": "2",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    },
+    "ACCTTACGAGACATAAGGAG": {
+      "oligos": "oligoC",
+      "counts": "2",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    },
+    "ACGGATCAGCTTACGTTTTA": {
+      "oligos": "oligoC",
+      "counts": "2",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    },
+    "AGAGACCCTTTTTTATACCC": {
+      "oligos": "oligoC",
+      "counts": "2",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    },
+    "AGAGCATGCTAGACTTCCCA": {
+      "oligos": "oligoC",
+      "counts": "2",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    },
+    "AGCTAACCAGCTTAGAAGCA": {
+      "oligos": "oligoC",
+      "counts": "2",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    },
+    "ATCAGCTCAACCTACTTAGT": {
+      "oligos": "oligoC",
+      "counts": "2",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    }
+  },
+  "corrected": {
+    "AACNATACTTCTTGTAACAG": null,
+    "AATCGCCGGGTGACAGTCTA": {
+      "oligos": "oligoC",
+      "counts": "1",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    },
+    "ATCAGCTCAACCTACTTAGT": {
+      "oligos": "oligoC",
+      "counts": "2",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    }
+  }
+}

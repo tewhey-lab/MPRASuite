@@ -1,0 +1,77 @@
+{
+  "why": "The oligo starts after AGTG, else after A..G, else at a fixed distance, and ends before CGTC, else at a fixed distance. AGTG may also occur by chance just before its place. The fixed distance to the start was four bases short in the old code. v2 aligns the whole linkers. With TGCA at the end of the linker, two missing bases explain more than three wrong ones, and CA is taken for a part of the oligo.",
+  "satmut": false,
+  "layout": {
+    "orientation": 2,
+    "barcode_length": 20,
+    "link_size": 38,
+    "end_link_size": 16,
+    "barcode_offset": 0
+  },
+  "not_reproduced": "",
+  "v2": {
+    "AACCATACTTCTTGTAACAG": {
+      "oligos": "oligoB",
+      "counts": "1",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    },
+    "AATCGCCGGGTGACAGTCTA": {
+      "oligos": "oligoB",
+      "counts": "1",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    },
+    "ACCTTACGAGACATAAGGAG": {
+      "oligos": "oligoB",
+      "error": "0.010"
+    },
+    "ACGGATCAGCTTACGTTTTA": {
+      "oligos": "oligoB",
+      "counts": "1",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    },
+    "AGAGACCCTTTTTTATACCC": {
+      "oligos": "oligoB",
+      "counts": "1",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    },
+    "AGAGCATGCTAGACTTCCCA": {
+      "oligos": "oligoB",
+      "counts": "1",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    },
+    "AGCTAACCAGCTTAGAAGCA": {
+      "oligos": "oligoB",
+      "counts": "1",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    },
+    "ATCAGCTCAACCTACTTAGT": {
+      "oligos": "oligoB",
+      "error": "0.005"
+    },
+    "ATGGAGTTTAAGGGGTTTTG": {
+      "oligos": "oligoB",
+      "error": "0.005"
+    }
+  },
+  "corrected": {
+    "AACCATACTTCTTGTAACAG": {
+      "oligos": "oligoB",
+      "counts": "1",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    }
+  }
+}

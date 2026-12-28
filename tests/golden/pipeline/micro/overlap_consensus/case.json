@@ -1,0 +1,45 @@
+{
+  "why": "Where the mates disagree FLASH2 takes the base of higher quality, and that of mate 2 if the qualities are equal.",
+  "satmut": false,
+  "layout": {
+    "orientation": 2,
+    "barcode_length": 20,
+    "link_size": 38,
+    "end_link_size": 16,
+    "barcode_offset": 0
+  },
+  "not_reproduced": "",
+  "v2": {
+    "AACCATACTTCTTGTAACAG": {
+      "oligos": "oligoD",
+      "counts": "1",
+      "error": "0.000"
+    },
+    "AATCGCCGGGTGACAGTCTA": {
+      "oligos": "oligoD",
+      "counts": "1",
+      "error": "0.000"
+    },
+    "ACCTTACGAGACATAAGGAG": {
+      "oligos": "oligoD",
+      "counts": "1",
+      "error": "0.005"
+    },
+    "ACGGATCAGCTTACGTTTTA": {
+      "oligos": "oligoD",
+      "counts": "1",
+      "error": "0.000"
+    },
+    "AGAGACCCTTTTTTATACCC": {
+      "oligos": "oligoD",
+      "counts": "1",
+      "error": "0.005"
+    },
+    "AGAGCATGCTAGACTTCCCA": {
+      "oligos": "oligoD",
+      "counts": "1",
+      "error": "0.005"
+    }
+  },
+  "corrected": {}
+}

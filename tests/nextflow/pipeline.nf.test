@@ -1,0 +1,492 @@
+// The workflow with tests/nextflow/bin/mprasuite, which checks its arguments, records them and writes small files
+
+nextflow_pipeline {
+
+    name 'Pipeline wiring'
+    script 'main.nf'
+
+    test('samplesheet: all steps') {
+        when {
+            params {
+                input = "$projectDir/tests/nextflow/data/samplesheet.csv"
+                reference = "$projectDir/tests/nextflow/data/reference.fa"
+                attributes = "$projectDir/tests/nextflow/data/attributes.tsv"
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            assert workflow.success
+            Runs.checkCompleteRun(launchDir, outputDir)
+        }
+    }
+
+    test('legacy lists: the same as the samplesheet') {
+        when {
+            params {
+                match_acc_id = "$projectDir/tests/nextflow/data/match_acc_id.txt"
+                count_acc_id = "$projectDir/tests/nextflow/data/count_acc_id.txt"
+                reference = "$projectDir/tests/nextflow/data/reference.fa"
+                attributes = "$projectDir/tests/nextflow/data/attributes.tsv"
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            assert workflow.success
+            Runs.checkCompleteRun(launchDir, outputDir)
+        }
+    }
+
+    // OLA: everything, with saturation mutagenesis attributes. OLB: counting with an existing dictionary, its match rows
+    // are not used. OLC: modelling of an existing count table.
+    test('three libraries that start at different steps') {
+        when {
+            params {
+                input = "$projectDir/tests/nextflow/data/two_libraries.csv"
+                libraries = "$projectDir/tests/nextflow/data/libraries.csv"
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            assert workflow.success
+            def calls = Runs.calls(launchDir)
+            assert calls.keySet().findAll { it.startsWith('match') } == ['match.OLA'] as Set
+            assert calls.keySet().findAll { it.startsWith('count-compile') } == ['count-compile.OLA', 'count-compile.OLB'] as Set
+            assert calls.keySet().findAll { it.startsWith('model') } == ['model.OLA', 'model.OLC'] as Set
+            assert calls['match.OLA'].files.attributes == ['satmut_attributes.tsv']
+            assert calls['count-compile.OLA'].files.dictionary == ['OLA.merged.match.enh.mapped.barcode.ct.parsed.gz']
+            assert calls['count-compile.OLB'].files.dictionary == ['dictionary.ct.parsed']
+            assert calls['model.OLC'].files == [counts: ['OLA.count'], condition: ['OLA_condition.txt'], attributes: ['attributes.tsv']]
+            // Both libraries have a replicate r1; each count table has its own
+            assert Runs.lines("$outputDir/OLA/count/OLA.count.gz")[1] == "r1: '@plasmid_r1\\nACGT\\n+\\nIIII\\n'"
+            assert Runs.lines("$outputDir/OLB/count/OLB.count.gz")[1] == "r1: '@plasmid_r2\\nACGT\\n+\\nIIII\\n'"
+            assert Runs.lines("$outputDir/OLB/OLB.report.html") == ['OLB.count.json', 'OLB.count_qc.json', 'OLB.count_qc.png']
+            assert Runs.lines("$outputDir/OLC/OLC.report.html") == ['OLC.model.json']
+        }
+    }
+
+    test('a library that fails does not cost the others their report') {
+        config 'tests/nextflow/one_fails.config'
+        when {
+            params {
+                input = "$projectDir/tests/nextflow/data/two_libraries.csv"
+                libraries = "$projectDir/tests/nextflow/data/libraries.csv"
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            assert workflow.failed
+            assert Runs.lines("$outputDir/OLB/OLB.report.html") == ['OLB.count.json', 'OLB.count_qc.json', 'OLB.count_qc.png']
+            assert !new File("$outputDir/OLC/OLC.report.html").exists()
+        }
+    }
+
+    test('legacy preset and single options reach the commands they belong to') {
+        when {
+            params {
+                input = "$projectDir/tests/nextflow/data/samplesheet.csv"
+                reference = "$projectDir/tests/nextflow/data/reference.fa"
+                attributes = "$projectDir/tests/nextflow/data/attributes.tsv"
+                preset = 'ENCSR274WZF'
+                barcode_length = 15
+                barcode_offset = 21
+                barcode_orientation = 1
+                count_barcode_offset = 2
+                max_error = 0.1
+                barcode_link = 'CACTGC'
+                na_parents_are_one_family = false
+                legacy_method = false
+                gzip = true
+                ttest = true
+                glm = false
+                paired = false
+                method = 'ssn'
+                exclude = 'HepG2'
+                neg_ctrl = 'neg ctrl'
+                date = 20221220
+                normalization_offsets = 'K562=1.00000002,HepG2=0.99999997'
+                plots = false
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            assert workflow.success
+            def calls = Runs.calls(launchDir)
+            Runs.presetCalls(calls).each { name, call -> assert [name, call.preset] == [name, 'ENCSR274WZF'] }
+            assert calls['match.OLA'].overrides == [barcode_length: '15', barcode_offset: '21', barcode_orientation: '1', max_error: '0.1', barcode_link: 'CACTGC', gzip: 'true', na_parents_are_one_family: 'false', legacy_method: 'false']
+            // Where the barcode is in the library reads says nothing about the counting reads
+            assert calls['count-barcodes.K562_r1'].overrides == [barcode_length: '15', barcode_offset: '2']
+            assert calls['count-compile.OLA'].overrides == [max_error: '0.1', gzip: true]
+            assert calls['model.OLA'].overrides == [paired: false, ttest: true, glm: false, method: 'ssn', legacy_method: false]
+            assert calls['model.OLA'].options.subMap('neg-ctrl', 'pos-ctrl', 'exclude', 'date', 'normalization-offsets', 'no-plots') == [
+                'neg-ctrl': 'neg ctrl', 'pos-ctrl': 'expCtrl', exclude: 'HepG2', date: '20221220',
+                'normalization-offsets': 'K562=1.00000002,HepG2=0.99999997', 'no-plots': true,
+            ]
+            assert !Runs.published("$outputDir/OLA/model").any { it.startsWith('plots') }
+        }
+    }
+
+    test('several count tables, also with the same name') {
+        when {
+            params {
+                library = 'OLA'
+                counts = "$projectDir/tests/nextflow/data/OLA.count, $projectDir/tests/nextflow/data/second_run/OLA.count"
+                condition = "$projectDir/tests/nextflow/data/OLA_condition.txt"
+                attributes = "$projectDir/tests/nextflow/data/attributes.tsv"
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            assert workflow.success
+            assert Runs.calls(launchDir)['model.OLA'].files.counts == ['OLA.count', 'second_run/OLA.count']
+        }
+    }
+
+    test('files of a preset that does not compress') {
+        when {
+            params {
+                input = "$projectDir/tests/nextflow/data/samplesheet.csv"
+                reference = "$projectDir/tests/nextflow/data/reference.fa"
+                preset = 'encode-2022-09'
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            assert workflow.success
+            assert Runs.published("$outputDir/OLA").containsAll([
+                'match/OLA.merged.match.enh.mapped.barcode.ct.parsed', 'count/OLA.count', 'count/OLA_K562.counts', 'count/OLA_HepG2.counts',
+            ])
+            assert Runs.calls(launchDir)['count-compile.OLA'].files.dictionary == ['OLA.merged.match.enh.mapped.barcode.ct.parsed']
+        }
+    }
+
+    test('the errors of an earlier release on request') {
+        when {
+            params {
+                input = "$projectDir/tests/nextflow/data/samplesheet.csv"
+                reference = "$projectDir/tests/nextflow/data/reference.fa"
+                attributes = "$projectDir/tests/nextflow/data/attributes.tsv"
+                preset = 'ENCSR753ZRI'
+                reproduce_errors = true
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            assert workflow.success
+            def calls = Runs.calls(launchDir)
+            ['match.OLA', 'count-compile.OLA', 'model.OLA'].each { name ->
+                assert [name, calls[name].overrides] == [name, [reproduce_errors: true]]
+            }
+            assert calls['count-barcodes.K562_r1'].overrides == [:]
+        }
+    }
+
+    test('mpralm and MPRAnalyze next to the model') {
+        when {
+            params {
+                input = "$projectDir/tests/nextflow/data/samplesheet.csv"
+                reference = "$projectDir/tests/nextflow/data/reference.fa"
+                attributes = "$projectDir/tests/nextflow/data/attributes.tsv"
+                mpralm = true
+                mpranalyze = true
+                mpranalyze_pools = 5
+                mpranalyze_replicates = 'summed'
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            assert workflow.success
+            assert Runs.processes(metaDir).subMap('EXPORT_COUNTS', 'MPRALM', 'MPRANALYZE', 'COMPARE_METHODS', 'REPORT') ==
+                [EXPORT_COUNTS: 1, MPRALM: 2, MPRANALYZE: 2, COMPARE_METHODS: 1, REPORT: 1]
+            def calls = Runs.calls(launchDir)
+            assert calls['export.OLA'].options.subMap('barcodes', 'pools') == [barcodes: true, pools: '5']
+            assert calls['mpralm.OLA_K562'].files == [samples: ['OLA_K562.samples.tsv'], sums: ['OLA_K562.sums.tsv.gz'], oligos: ['OLA.oligos.tsv.gz'], variants: ['OLA.variants.tsv.gz']]
+            assert calls['mpranalyze.OLA_HepG2'].files.pools == ['OLA_HepG2.pools.tsv.gz']
+            assert calls['mpranalyze.OLA_HepG2'].options.replicates == 'summed'
+            // the comparison gets the tables of both methods and both cell types, and the report the comparison
+            assert Runs.lines("$outputDir/OLA/methods/OLA_K562_activity_methods.tsv") ==
+                ['HepG2', 'K562'].collectMany { cell -> ['mpralm', 'mpranalyze'].collectMany { method -> ['activity', 'skew'].collect { kind -> "OLA_${cell}.${method}.${kind}.tsv" } } }
+            assert new File("$outputDir/OLA/OLA.report.html").text.contains('OLA.methods.json')
+            def published = Runs.published("$outputDir/OLA")
+            assert published.containsAll(['methods/OLA.methods.json', 'methods/OLA.methods.pdf', 'methods/OLA_K562.mpralm.skew.tsv', 'methods/OLA_HepG2.mpranalyze.activity.tsv'])
+            assert !published.any { name -> name =~ /samples.tsv|pools|variants.tsv/ }
+        }
+    }
+
+    test('mpralm needs a model to compare with') {
+        when {
+            params {
+                input = "$projectDir/tests/nextflow/data/samplesheet.csv"
+                reference = "$projectDir/tests/nextflow/data/reference.fa"
+                mpralm = true
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            assert workflow.failed
+            assert workflow.trace.tasks().size() == 0
+            assert (workflow.stdout + workflow.stderr).join('\n').contains('--mpralm needs the results of the model, but the model does not run for any library')
+        }
+    }
+
+    test('version 2 has no errors to repeat') {
+        when {
+            params {
+                input = "$projectDir/tests/nextflow/data/samplesheet.csv"
+                reference = "$projectDir/tests/nextflow/data/reference.fa"
+                reproduce_errors = true
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            assert workflow.failed
+            assert workflow.trace.tasks().size() == 0
+            assert (workflow.stdout + workflow.stderr).join('\n').contains(
+                '--reproduce_errors needs the --preset of an earlier release, for example ENCSR274WZF')
+        }
+    }
+
+    test('options on the command line are converted from text') {
+        options '--preset encode-2022-12 --paired false --preseq false --cutoff 0.05'
+        when {
+            params {
+                counts = "$projectDir/tests/nextflow/data/OLA.count"
+                condition = "$projectDir/tests/nextflow/data/OLA_condition.txt"
+                attributes = "$projectDir/tests/nextflow/data/attributes.tsv"
+                library = 'OLA'
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            assert workflow.success
+            def calls = Runs.calls(launchDir)
+            assert calls.keySet() == ['model.OLA', 'report.OLA'] as Set
+            assert calls['model.OLA'].preset == 'encode-2022-12'
+            assert calls['model.OLA'].overrides == [paired: false, cutoff: '0.05']
+        }
+    }
+
+    test('results are published where docs/USAGE.md says') {
+        when {
+            params {
+                input = "$projectDir/tests/nextflow/data/samplesheet.csv"
+                reference = "$projectDir/tests/nextflow/data/reference.fa"
+                attributes = "$projectDir/tests/nextflow/data/attributes.tsv"
+                write_tags = true
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            assert workflow.success
+            assert Runs.published("$outputDir/OLA") == [
+                'OLA.report.html',
+                'count/OLA.count.gz',
+                'count/OLA.count.json',
+                'count/OLA.log',
+                'count/OLA.oligo_barcodes.tsv.gz',
+                'count/OLA.oligo_counts.tsv.gz',
+                'count/OLA.stats',
+                'count/OLA_HepG2.counts.gz',
+                'count/OLA_K562.counts.gz',
+                'count/OLA_condition.txt',
+                'count/K562_r1.tag.gz',
+                'count/K562_r2.tag.gz',
+                'count/HepG2_r1.tag.gz',
+                'count/plasmid_r1.tag.gz',
+                'count/plasmid_r2.tag.gz',
+                'count/barcodes/HepG2_r1.barcodes.json',
+                'count/barcodes/HepG2_r1.barcodes.tsv.gz',
+                'count/barcodes/K562_r1.barcodes.json',
+                'count/barcodes/K562_r1.barcodes.tsv.gz',
+                'count/barcodes/K562_r2.barcodes.json',
+                'count/barcodes/K562_r2.barcodes.tsv.gz',
+                'count/barcodes/plasmid_r1.barcodes.json',
+                'count/barcodes/plasmid_r1.barcodes.tsv.gz',
+                'count/barcodes/plasmid_r2.barcodes.json',
+                'count/barcodes/plasmid_r2.barcodes.tsv.gz',
+                'count/qc/OLA.count_qc.json',
+                'count/qc/OLA.count_qc.png',
+                'match/OLA.match.json',
+                'match/OLA.merged.match.enh.mapped.barcode.ct.hist',
+                'match/OLA.merged.match.enh.mapped.barcode.ct.parsed.gz',
+                'match/OLA.match_oligos.tsv.gz',
+                'match/OLA.merged.match.enh.mapped.barcode.ct.plothist',
+                'match/qc/OLA.match_qc.json',
+                'match/qc/OLA.match_qc.png',
+                'match/qc/OLA.odd_oligos.tsv',
+                'model/OLA.model.json',
+                'model/plots/correlation.pdf',
+                'model/results/OLA_20000101_counts.out',
+                'model/results/OLA_HepG2_20000101.out',
+                'model/results/OLA_HepG2_emVAR_glm_20000101.out',
+                'model/results/OLA_K562_20000101.out',
+                'model/results/OLA_K562_emVAR_glm_20000101.out',
+            ].sort()
+            // nf-test sends the trace to a file of its own
+            def records = new File("$outputDir/pipeline_info").list()*.replaceAll(/\d{8}_\d{6}/, 'TIME').sort()
+            assert records == ['report_TIME.html', 'run_TIME.json', 'software_versions.yml', 'timeline_TIME.html']
+        }
+    }
+
+    test('wrong parameters stop the run before any task') {
+        options '--max-error 0.1 --referance x.fa --paired yes --cutoff 0 --max_error 2 --barcode_length 15.5 --step mach --date 2022-12-20 --library'
+        when {
+            params {
+                preset = 'v3'
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            assert workflow.failed
+            assert workflow.trace.tasks().size() == 0
+            def message = (workflow.stdout + workflow.stderr).join('\n')
+            [
+                '--max-error is not a parameter; parameters are written with underscores: --max_error',
+                '--referance is not a parameter of this pipeline; --help lists them',
+                "--preset must be one of v2, mprasuite-dev, mprasuite-1.0, encode-2022-09, encode-2022-12, encode-2023-02, ENCSR753ZRI, ENCSR645XWQ, ENCSR410EJE, ENCSR222QJT, ENCSR505LQA, ENCSR554UKK, ENCSR443ZPY, ENCSR386XIB, ENCSR833BYO, ENCSR873QHK, ENCSR579QGV, ENCSR971PLA, ENCSR274WZF, ENCSR811QES, ENCSR888DPV, ENCSR856SQG, ENCSR587IBO, ENCSR909JVP, ENCSR694VUM; not 'v3'",
+                "--paired must be true or false, not 'yes'",
+                '--cutoff must be greater than 0, not 0',
+                '--max_error must be at most 1, not 2',
+                "--barcode_length must be a whole number, not '15.5'",
+                "--step must be a comma-separated list of match, count and model, not 'mach'",
+                "--date must be a date as YYYYMMDD, not '2022-12-20'",
+                '--library needs a value',
+            ].each { expected -> assert message.contains(expected) }
+        }
+    }
+
+    test('empty, list and misspelt values in a parameter file') {
+        config 'tests/nextflow/empty_values.config'
+        when {
+            params {
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            assert workflow.failed
+            def message = (workflow.stdout + workflow.stderr).join('\n')
+            ['preset', 'publish_dir_mode'].each { name ->
+                assert message.contains("--${name} is empty; leave it out to get the default")
+            }
+            assert message.contains('reproduce_error, set in a configuration or parameter file, is not a parameter; did you mean reproduce_errors?')
+            assert !message.contains('aligner_memory')
+            assert !message.contains('--exclude')
+        }
+    }
+
+    test('missing inputs stop the run before any task') {
+        when {
+            params {
+                input = "$projectDir/tests/nextflow/data/samplesheet.csv"
+                step = 'match,model'
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            assert workflow.failed
+            assert workflow.trace.tasks().size() == 0
+            def message = (workflow.stdout + workflow.stderr).join('\n')
+            assert message.contains('library OLA: cannot run match: --reference is missing')
+            assert message.contains('library OLA: cannot run model: --attributes is missing')
+            assert message.contains('library OLA: cannot run model: there are no counts: give --counts and --condition, or run count')
+        }
+    }
+
+    test('-resume repeats nothing, and only what depends on a change') {
+        when {
+            params {
+                input = "$projectDir/tests/nextflow/data/samplesheet.csv"
+                reference = "$projectDir/tests/nextflow/data/reference.fa"
+                attributes = "$projectDir/tests/nextflow/data/attributes.tsv"
+                preseq = true
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            assert workflow.success
+            assert workflow.trace.succeeded().size() == 12
+            def same = Runs.resume(projectDir, launchDir, metaDir)
+            assert same.size() == 12
+            assert same.findAll { it.status != 'CACHED' }*.name == []
+            def changed = Runs.resume(projectDir, launchDir, metaDir, '--method', 'ssn')
+            assert changed.size() == 12
+            assert changed.findAll { it.status != 'CACHED' }*.name as Set == ['MPRASUITE:MODEL (OLA)', 'MPRASUITE:REPORT (OLA)'] as Set
+        }
+    }
+
+    test('a task killed for memory is repeated with more') {
+        config 'tests/nextflow/killed.config'
+        when {
+            params {
+                input = "$projectDir/tests/nextflow/data/samplesheet.csv"
+                dictionary = "$projectDir/tests/nextflow/data/dictionary.ct.parsed"
+                attributes = "$projectDir/tests/nextflow/data/attributes.tsv"
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            assert workflow.success
+            def attempts = { name -> Runs.trace("$metaDir/trace.csv").findAll { it.name == name }.sort { it.attempt }.collect { [it.status, it.exit, it.memory] } }
+            assert attempts('MPRASUITE:COUNT_BARCODES (OLA:K562_r1)') == [['FAILED', '137', '4 GB'], ['COMPLETED', '0', '8 GB']]
+            assert attempts('MPRASUITE:MODEL (OLA)') == [['FAILED', '137', '24 GB'], ['COMPLETED', '0', '48 GB']]
+            assert attempts('MPRASUITE:COUNT_BARCODES (OLA:K562_r2)') == [['COMPLETED', '0', '4 GB']]
+        }
+    }
+
+    test('preseq: the curve goes to the results and to the QC') {
+        when {
+            params {
+                input = "$projectDir/tests/nextflow/data/samplesheet.csv"
+                reference = "$projectDir/tests/nextflow/data/reference.fa"
+                step = 'match'
+                preseq = true
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            assert workflow.success
+            assert Runs.published("$outputDir/OLA/match").containsAll(['OLA.merged.match.enh.mapped.barcode.ct.hist.preseq', 'OLA.preseq.log'])
+            assert Runs.calls(launchDir)['qc-match.OLA'].files.preseq == ['OLA.merged.match.enh.mapped.barcode.ct.hist.preseq']
+            assert Runs.lines("$outputDir/pipeline_info/software_versions.yml").contains('    preseq: 0.0-fake')
+        }
+    }
+
+    test('preseq: a library that cannot be extrapolated does not stop the run') {
+        config 'tests/nextflow/preseq_cannot_extrapolate.config'
+        when {
+            params {
+                input = "$projectDir/tests/nextflow/data/samplesheet.csv"
+                reference = "$projectDir/tests/nextflow/data/reference.fa"
+                step = 'match'
+                preseq = true
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            assert workflow.success
+            assert workflow.trace.tasks().size() == 4
+            assert !Runs.published("$outputDir/OLA/match").any { it.endsWith('.hist.preseq') }
+            assert Runs.lines("$outputDir/OLA/match/OLA.preseq.log") == [
+                'ERROR: max count before zero is less than min required count (4)',
+                'preseq could not extrapolate, no curve is written',
+            ]
+            assert !Runs.calls(launchDir)['qc-match.OLA'].files.containsKey('preseq')
+        }
+    }
+
+    test('preseq: any other failure does') {
+        config 'tests/nextflow/preseq_broken.config'
+        when {
+            params {
+                input = "$projectDir/tests/nextflow/data/samplesheet.csv"
+                reference = "$projectDir/tests/nextflow/data/reference.fa"
+                step = 'match'
+                preseq = true
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            assert workflow.failed
+            assert workflow.trace.failed()*.name == ['MPRASUITE:PRESEQ (OLA)']
+        }
+    }
+}

@@ -1,0 +1,5 @@
+293T-r1.fastq.gz	293T-r1	293T	RNA
+293T-r2.fastq.gz	293T-r2	293T	RNA
+plasmid_r1.fastq.gz	plasmid_r1	DNA	DNA
+K562_r1.fastq.gz	K562_r1	K562	RNA
+plasmid_r2.fastq.gz	plasmid_r2	DNA	DNA

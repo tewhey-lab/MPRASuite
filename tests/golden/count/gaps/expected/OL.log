@@ -1,0 +1,26 @@
+Stats for 293T-r1
+Flag	BC Count	Read Sum
+-	7	16
+0	28	168
+1	4	10
+2	3	6
+counted	28	168
+Stats for 293T-r2
+Flag	BC Count	Read Sum
+0	29	200
+counted	29	200
+Stats for plasmid_r1
+Flag	BC Count	Read Sum
+-	8	25
+0	27	175
+counted	27	175
+Stats for K562_r1
+Flag	BC Count	Read Sum
+-	16	200
+Stats for plasmid_r2
+Flag	BC Count	Read Sum
+-	5	15
+0	22	167
+1	5	10
+2	6	8
+counted	22	167

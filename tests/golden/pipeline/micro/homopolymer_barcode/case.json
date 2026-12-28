@@ -1,0 +1,26 @@
+{
+  "why": "A barcode without signal collects single reads of many oligos.",
+  "satmut": false,
+  "layout": {
+    "orientation": 2,
+    "barcode_length": 20,
+    "link_size": 38,
+    "end_link_size": 16,
+    "barcode_offset": 0
+  },
+  "not_reproduced": "",
+  "v2": {
+    "GGGGGGGGGGGGGGGGGGGG": {
+      "reads": "10",
+      "flag": "1"
+    },
+    "AACCATACTTCTTGTAACAG": {
+      "oligos": "oligoA",
+      "counts": "1",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    }
+  },
+  "corrected": {}
+}

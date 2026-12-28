@@ -1,0 +1,9 @@
+library,step,replicate,celltype,material,fastq_1,fastq_2
+OLA,match,,,,fastq/OLA_S1_L001_R1_001.fastq,fastq/OLA_S1_L001_R2_001.fastq
+OLA,match,,,,fastq/OLA_S1_L002_R1_001.fastq,fastq/OLA_S1_L002_R2_001.fastq
+OLA,count,plasmid_r1,DNA,DNA,fastq/plasmid_r1.fastq,
+OLA,count,plasmid_r2,DNA,DNA,fastq/plasmid_r2.fastq,
+OLA,count,K562_r1,K562,RNA,fastq/K562_r1.fastq,
+OLA,count,K562_r2,K562,RNA,fastq/K562_r2.fastq,
+OLA,count,HepG2_r1,HepG2,RNA,fastq/HepG2_r1.fastq,
+OLA,count,plasmid_r1,DNA,DNA,topup/plasmid_r1.fastq,

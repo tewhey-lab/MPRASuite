@@ -1,0 +1,22 @@
+{
+  "why": "pull_barcodes.pl looks for CGTC in the last SIZE+2 bases if the end linker is shorter than 18 bases, but in the last SIZE-18 bases if it is longer, and so misses it.",
+  "satmut": false,
+  "layout": {
+    "orientation": 2,
+    "barcode_length": 20,
+    "link_size": 38,
+    "end_link_size": 24,
+    "barcode_offset": 0
+  },
+  "not_reproduced": "the end linker stays on the oligo, which is then too long",
+  "v2": {
+    "AACCATACTTCTTGTAACAG": {
+      "oligos": "oligoA",
+      "counts": "2",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    }
+  },
+  "corrected": {}
+}

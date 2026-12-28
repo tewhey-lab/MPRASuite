@@ -1,0 +1,184 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON: '3.12'
+
+jobs:
+  rust:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - run: cargo fmt --all --check
+        working-directory: rust
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+        working-directory: rust
+      # mpra-py is a Python module: it has no Rust tests and cannot be linked into a test program
+      - run: cargo test --workspace --exclude mpra-py --release
+        working-directory: rust
+
+  wheel:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - run: pip install 'maturin>=1.7,<2'
+      - run: maturin build --release --strip --out dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wheel
+          path: dist/*.whl
+
+  python:
+    needs: wheel
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - uses: actions/download-artifact@v8
+        with:
+          name: wheel
+          path: dist
+      - run: pip install "$(ls dist/*.whl)[test]" ruff
+      - run: mprasuite --version
+      - run: ruff check .
+      # The tests run the source tree, which has no compiled module of its own
+      - run: cp "$(python -c 'import mprasuite._native as module; print(module.__file__)')" python/mprasuite/
+      - run: pytest -n auto tests/unit tests/golden tests/nextflow tests/comparison
+
+  nextflow:
+    needs: wheel
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        # the oldest version that nextflow.config accepts, and a current one
+        nextflow: ['25.04.8', '26.10.9']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - uses: nf-core/setup-nextflow@v3
+        with:
+          version: ${{ matrix.nextflow }}
+      - uses: nf-core/setup-nf-test@v2
+        with:
+          version: 0.9.5
+      - uses: actions/download-artifact@v8
+        with:
+          name: wheel
+          path: dist
+      - run: pip install dist/*.whl
+      - run: cp "$(python -c 'import mprasuite._native as module; print(module.__file__)')" python/mprasuite/
+      - run: nextflow lint main.nf nextflow.config conf modules subworkflows workflows tests/nextflow
+      - run: nf-test test --verbose
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: nf-test-${{ matrix.nextflow }}
+          path: .nf-test/tests/*/meta/
+          include-hidden-files: true
+
+  # The model next to mpralm and MPRAnalyze, in the containers that users get
+  methods:
+    needs: wheel
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - uses: nf-core/setup-nextflow@v3
+        with:
+          version: 26.10.9
+      - uses: actions/download-artifact@v8
+        with:
+          name: wheel
+          path: dist
+      - run: pip install dist/*.whl
+      - run: cp "$(python -c 'import mprasuite._native as module; print(module.__file__)')" python/mprasuite/
+      # Only the R packages come from containers. The runner has 4 CPUs.
+      - run: |
+          cat > ci.config <<'END'
+          docker.enabled = true
+          docker.runOptions = '-u $(id -u):$(id -g)'
+          process.container = null
+          process.resourceLimits = [cpus: 4, memory: 14.GB]
+          END
+      - run: scripts/test.sh methods --nextflow "-c $PWD/ci.config"
+        env:
+          COMPARISON_OUTDIR: ${{ runner.temp }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: comparison
+          path: ${{ runner.temp }}/methods/RESULTS.md
+
+  # All steps next to MPRAsnakeflow. Its conda environments take half an hour, so this runs only when it is started by hand.
+  snakeflow:
+    if: github.event_name == 'workflow_dispatch'
+    needs: wheel
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: conda-incubator/setup-miniconda@v4
+        with:
+          activate-environment: snakeflow
+          channels: conda-forge,bioconda
+          channel-priority: strict
+      - run: conda install --yes python=${{ env.PYTHON }} pip 'snakemake>=9.27,<10'
+      - uses: nf-core/setup-nextflow@v3
+        with:
+          version: 26.10.9
+      - uses: actions/download-artifact@v8
+        with:
+          name: wheel
+          path: dist
+      - run: pip install dist/*.whl
+      - run: cp "$(python -c 'import mprasuite._native as module; print(module.__file__)')" python/mprasuite/
+      - run: |
+          echo "process.resourceLimits = [cpus: 4, memory: 14.GB]" > ci.config
+          scripts/test.sh snakeflow --cores 4 --memory 14000 --nextflow "-c $PWD/ci.config"
+        env:
+          COMPARISON_OUTDIR: ${{ runner.temp }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: snakeflow
+          path: ${{ runner.temp }}/snakeflow/RESULTS.md

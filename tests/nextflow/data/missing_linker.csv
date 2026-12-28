@@ -1,0 +1,2 @@
+library,step,replicate,celltype,material,fastq_1,fastq_2
+linker,match,,,,../../golden/pipeline/micro/missing_linker/R1.fastq,../../golden/pipeline/micro/missing_linker/R2.fastq

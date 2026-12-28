@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+*.so
+/rust/target/
+/work/
+/.nextflow*
+/results/
+.nf-test*
+.pytest_cache/
+*.egg-info/
+.hypothesis/

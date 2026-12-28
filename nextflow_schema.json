@@ -1,0 +1,487 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://raw.githubusercontent.com/tewhey-lab/MPRASuite/main/nextflow_schema.json",
+    "title": "MPRASuite pipeline parameters",
+    "description": "Parameters are checked against this file at launch. The keyword `commands` is specific to MPRASuite: it gives the option by which each mprasuite command receives the parameter, for a boolean as [when true, when false].",
+    "type": "object",
+    "$defs": {
+        "inputs": {
+            "title": "Inputs",
+            "type": "object",
+            "properties": {
+                "input": {
+                    "type": "string",
+                    "format": "file-path",
+                    "description": "Samplesheet (CSV with header) listing the FASTQ files of one or more libraries."
+                },
+                "libraries": {
+                    "type": "string",
+                    "format": "file-path",
+                    "description": "CSV with one row per library, giving the files below for each. Needed when libraries in one run use different files."
+                },
+                "reference": {
+                    "type": "string",
+                    "format": "file-path",
+                    "description": "Oligo sequences, FASTA, may be gzipped. Needed for match."
+                },
+                "satmut_attributes": {
+                    "type": "string",
+                    "format": "file-path",
+                    "description": "Attributes table of a saturation mutagenesis library, for match with the preset of an earlier release. v2 recognises mutants by their sequence."
+                },
+                "dictionary": {
+                    "type": "string",
+                    "format": "file-path",
+                    "description": "Existing barcode-oligo dictionary (.ct.parsed). Replaces match."
+                },
+                "attributes": {
+                    "type": "string",
+                    "format": "file-path",
+                    "description": "Oligo attributes table. Needed for model. With match, the report also compares the numbers of barcodes of the two alleles."
+                },
+                "counts": {
+                    "type": "string",
+                    "description": "Existing count table, per barcode (.count) or per oligo, or several with different cell types or replicates, separated by commas. Replaces match and count; needs --condition."
+                },
+                "condition": {
+                    "type": "string",
+                    "format": "file-path",
+                    "description": "Replicate and cell type of each column of --counts (two columns, no header)."
+                },
+                "match_acc_id": {
+                    "type": "string",
+                    "format": "file-path",
+                    "description": "Legacy MPRAmatch list (FASTQ path, <library>_r1 or <library>_r2), instead of --input."
+                },
+                "count_acc_id": {
+                    "type": "string",
+                    "format": "file-path",
+                    "description": "Legacy MPRAcount list (FASTQ path, replicate, cell type, DNA or RNA), instead of --input."
+                },
+                "library": {
+                    "type": "string",
+                    "description": "Library id, for inputs that do not name one: --count_acc_id and --counts."
+                }
+            }
+        },
+        "run": {
+            "title": "Run",
+            "type": "object",
+            "properties": {
+                "step": {
+                    "type": "string",
+                    "pattern": "^(match|count|model)(,(match|count|model))*$",
+                    "errorMessage": "must be a comma-separated list of match, count and model",
+                    "description": "Steps to run, for example match,count. Default: every step the inputs allow."
+                },
+                "preset": {
+                    "type": "string",
+                    "default": "v2",
+                    "enum": [
+                        "v2",
+                        "mprasuite-dev",
+                        "mprasuite-1.0",
+                        "encode-2022-09",
+                        "encode-2022-12",
+                        "encode-2023-02",
+                        "ENCSR753ZRI",
+                        "ENCSR645XWQ",
+                        "ENCSR410EJE",
+                        "ENCSR222QJT",
+                        "ENCSR505LQA",
+                        "ENCSR554UKK",
+                        "ENCSR443ZPY",
+                        "ENCSR386XIB",
+                        "ENCSR833BYO",
+                        "ENCSR873QHK",
+                        "ENCSR579QGV",
+                        "ENCSR971PLA",
+                        "ENCSR274WZF",
+                        "ENCSR811QES",
+                        "ENCSR888DPV",
+                        "ENCSR856SQG",
+                        "ENCSR587IBO",
+                        "ENCSR909JVP",
+                        "ENCSR694VUM"
+                    ],
+                    "description": "Method. Presets other than v2 are the methods of older releases, without their errors; ENCODE accessions are aliases."
+                },
+                "reproduce_errors": {
+                    "type": "boolean",
+                    "default": false,
+                    "commands": { "match": ["--reproduce-errors", ""], "count-compile": ["--reproduce-errors", ""], "model": ["--reproduce-errors", ""] },
+                    "description": "With the preset of an older release, also repeat its errors, to get the released files exactly."
+                },
+                "outdir": {
+                    "type": "string",
+                    "format": "directory-path",
+                    "default": "results",
+                    "description": "Where results are written."
+                },
+                "publish_dir_mode": {
+                    "type": "string",
+                    "default": "copy",
+                    "enum": ["copy", "link", "symlink"],
+                    "description": "How results get from the work directory to --outdir."
+                },
+                "preseq": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Also extrapolate library complexity with preseq after match."
+                },
+                "mpralm": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Also analyse the counts with mpralm, and compare the results with those of the model."
+                },
+                "mpranalyze": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Also analyse the counts with MPRAnalyze, and compare the results with those of the model."
+                },
+                "mpranalyze_pools": {
+                    "type": "integer",
+                    "default": 10,
+                    "minimum": 0,
+                    "commands": {
+                        "export": "--pools"
+                    },
+                    "description": "Groups into which the barcodes of each oligo are added up for MPRAnalyze. 0: every barcode on its own, only for a few tens of barcodes per oligo."
+                },
+                "mpranalyze_replicates": {
+                    "type": "string",
+                    "default": "separate",
+                    "enum": ["separate", "summed"],
+                    "description": "RNA replicates in the skew test of MPRAnalyze. summed: added up, so that a barcode counts once."
+                },
+                "help": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Print this text and exit."
+                }
+            }
+        },
+        "shared": {
+            "title": "Options of more than one step (default: from the preset)",
+            "type": "object",
+            "properties": {
+                "barcode_length": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 42,
+                    "commands": { "match": "--barcode-length", "count-barcodes": "--barcode-length" },
+                    "description": "Barcode length in bases."
+                },
+                "max_error": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "commands": { "match": "--max-error", "count-compile": "--max-error" },
+                    "description": "Largest accepted alignment error, as a fraction of the oligo length."
+                },
+                "gzip": {
+                    "type": "boolean",
+                    "commands": { "match": ["--gzip true", "--gzip false"], "count-compile": ["--gzip", "--no-gzip"] },
+                    "description": "Compress the dictionary and the count tables."
+                },
+                "legacy_method": {
+                    "type": "boolean",
+                    "commands": { "match": ["--legacy-method true", "--legacy-method false"], "model": ["--legacy-method", "--no-legacy-method"] },
+                    "description": "Rules and statistics of the old match and model code."
+                }
+            }
+        },
+        "match": {
+            "title": "Match options (default: from the preset)",
+            "type": "object",
+            "properties": {
+                "barcode_orientation": {
+                    "type": "integer",
+                    "enum": [1, 2],
+                    "commands": { "match": "--barcode-orientation" },
+                    "description": "Which read of a pair starts with the barcode. 2: read 1. 1: read 2."
+                },
+                "barcode_offset": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "commands": { "match": "--barcode-offset" },
+                    "description": "Bases before the barcode in that read."
+                },
+                "linker": {
+                    "type": "string",
+                    "pattern": "^[ACGT]{16,}$",
+                    "errorMessage": "must be a DNA sequence in capitals, at least 16 bases",
+                    "commands": { "match": "--linker" },
+                    "description": "Complete sequence between barcode and oligo. For a library with another one of which only the ends are known, give barcode_link, oligo_link and barcode_link_size instead."
+                },
+                "end_linker": {
+                    "type": "string",
+                    "pattern": "^[ACGT]{4,}$",
+                    "errorMessage": "must be a DNA sequence in capitals, at least 4 bases",
+                    "commands": { "match": "--end-linker" },
+                    "description": "Complete sequence after the oligo, up to the end of the fragment. Or give end_oligo_link and end_link_size."
+                },
+                "barcode_link": {
+                    "type": "string",
+                    "pattern": "^[ACGT]+$",
+                    "errorMessage": "must be a DNA sequence in capitals",
+                    "commands": { "match": "--barcode-link" },
+                    "description": "Linker sequence next to the barcode."
+                },
+                "oligo_link": {
+                    "type": "string",
+                    "pattern": "^[ACGT]+$",
+                    "errorMessage": "must be a DNA sequence in capitals",
+                    "commands": { "match": "--oligo-link" },
+                    "description": "Linker sequence next to the oligo."
+                },
+                "end_oligo_link": {
+                    "type": "string",
+                    "pattern": "^[ACGT]+$",
+                    "errorMessage": "must be a DNA sequence in capitals",
+                    "commands": { "match": "--end-oligo-link" },
+                    "description": "Adapter sequence at the far end of the oligo."
+                },
+                "barcode_link_size": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "commands": { "match": "--barcode-link-size" },
+                    "description": "Length of the adapter between barcode and oligo, linkers included."
+                },
+                "end_link_size": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "commands": { "match": "--end-link-size" },
+                    "description": "Length of the adapter after the oligo."
+                },
+                "min_sequence": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "commands": { "match": "--min-sequence" },
+                    "description": "Shortest merged read that is searched for a barcode."
+                },
+                "min_oligo": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "commands": { "match": "--min-oligo" },
+                    "description": "Shortest accepted oligo."
+                },
+                "max_oligo": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "commands": { "match": "--max-oligo" },
+                    "description": "Longest accepted oligo."
+                },
+                "read_length": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "commands": { "match": "--read-length" },
+                    "description": "Read length used to set the longest expected overlap (FLASH2 -r)."
+                },
+                "fragment_length": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "commands": { "match": "--fragment-length" },
+                    "description": "Fragment length used to set the longest expected overlap (FLASH2 -f)."
+                },
+                "fragment_sd": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "commands": { "match": "--fragment-sd" },
+                    "description": "Standard deviation of the fragment length (FLASH2 -s)."
+                },
+                "min_overlap": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "commands": { "match": "--min-overlap" },
+                    "description": "Shortest accepted overlap of read 1 and read 2 (FLASH2 -m)."
+                },
+                "max_second_share": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "commands": { "match": "--max-second-share" },
+                    "description": "Barcodes with several oligos: a barcode is kept if no other oligo has more than this share of the reads of the main one. Lower is stricter."
+                },
+                "max_similar_share": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "commands": { "match": "--max-similar-share" },
+                    "description": "The same for another oligo that is similar to the main one, such as the other allele or another mutant of the same element, unless both match perfectly."
+                },
+                "similar_within": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "commands": { "match": "--similar-within" },
+                    "description": "Two oligos are similar if at most this fraction of their bases differs."
+                },
+                "missing_linker": {
+                    "type": "string",
+                    "enum": ["reject", "cut-by-position", "reuse-previous"],
+                    "commands": { "match": "--missing-linker" },
+                    "description": "Reads without the barcode linker: reject leaves them out, cut-by-position cuts them where the linker should be. reuse-previous is an error of releases up to 1.0."
+                },
+                "aligner": {
+                    "type": "string",
+                    "enum": ["exact-first", "minimap2-2.17"],
+                    "commands": { "match": "--aligner" },
+                    "description": "How oligos are identified."
+                },
+                "tag": {
+                    "type": "string",
+                    "enum": ["cs", "md"],
+                    "commands": { "match": "--tag" },
+                    "description": "Alignment difference tag stored in the dictionary."
+                },
+                "na_parents_are_one_family": {
+                    "type": "boolean",
+                    "commands": { "match": ["--na-parents-are-one-family true", "--na-parents-are-one-family false"] },
+                    "description": "With --satmut_attributes and the preset of an earlier release, treat all oligos without a parent as one family."
+                }
+            }
+        },
+        "count": {
+            "title": "Count options (default: from the preset)",
+            "type": "object",
+            "properties": {
+                "count_barcode_orientation": {
+                    "type": "integer",
+                    "enum": [1, 2],
+                    "commands": { "count-barcodes": "--barcode-orientation" },
+                    "description": "2: the counting reads start with the barcode. 1: with its reverse complement."
+                },
+                "count_barcode_offset": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "commands": { "count-barcodes": "--barcode-offset" },
+                    "description": "Bases before the barcode in the counting reads."
+                },
+                "legacy_stats": {
+                    "type": "boolean",
+                    "commands": { "count-compile": ["--legacy-stats", "--no-legacy-stats"] },
+                    "description": "Write the .stats file in its old layout."
+                },
+                "write_tags": {
+                    "type": "boolean",
+                    "default": false,
+                    "commands": { "count-compile": ["--write-tags", ""] },
+                    "description": "Also write the old .tag file of every replicate."
+                }
+            }
+        },
+        "model": {
+            "title": "Model options (default: from the preset)",
+            "type": "object",
+            "properties": {
+                "method": {
+                    "type": "string",
+                    "enum": ["ss", "ssn", "ro", "nc", "mn"],
+                    "commands": { "model": "--method" },
+                    "description": "Normalisation: summit shift, summit shift on negative controls, remove outliers, negative controls, median of ratios."
+                },
+                "cutoff": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 1,
+                    "commands": { "model": "--cutoff" },
+                    "description": "Largest adjusted p-value of an active oligo."
+                },
+                "correction": {
+                    "type": "string",
+                    "enum": ["BH", "BF"],
+                    "commands": { "model": "--correction" },
+                    "description": "Multiple testing correction used with --cutoff: Benjamini-Hochberg or Bonferroni."
+                },
+                "ttest": {
+                    "type": "boolean",
+                    "commands": { "model": ["--ttest", "--no-ttest"] },
+                    "description": "Test allelic skew with a paired t-test."
+                },
+                "glm": {
+                    "type": "boolean",
+                    "commands": { "model": ["--glm", "--no-glm"] },
+                    "description": "Test allelic skew with a negative binomial GLM."
+                },
+                "glm_design": {
+                    "type": "string",
+                    "enum": ["interaction", "nested", "paired"],
+                    "commands": { "model": "--glm-design" },
+                    "description": "Terms of the GLM with --paired false: material + allele + material:allele, or material + material:allele. paired is for presets that do not pair the alleles."
+                },
+                "paired": {
+                    "type": "boolean",
+                    "commands": { "model": ["--paired", "--unpaired"] },
+                    "description": "Compare the two alleles within each replicate in the GLM. Adds _paired to the file name."
+                },
+                "glm_suffix": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9._-]+$",
+                    "errorMessage": "may contain only letters, digits, dot, underscore and hyphen",
+                    "commands": { "model": "--glm-suffix" },
+                    "description": "Name of the GLM result files."
+                },
+                "ttest_suffix": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9._-]+$",
+                    "errorMessage": "may contain only letters, digits, dot, underscore and hyphen",
+                    "commands": { "model": "--ttest-suffix" },
+                    "description": "Name of the t-test result files."
+                }
+            }
+        },
+        "model_inputs": {
+            "title": "Model inputs",
+            "type": "object",
+            "properties": {
+                "neg_ctrl": {
+                    "type": "string",
+                    "default": "negCtrl",
+                    "commands": { "model": "--neg-ctrl" },
+                    "description": "Project name of the negative controls in --attributes."
+                },
+                "pos_ctrl": {
+                    "type": "string",
+                    "default": "expCtrl",
+                    "commands": { "model": "--pos-ctrl" },
+                    "description": "Project name of the positive controls in --attributes."
+                },
+                "exclude": {
+                    "type": "string",
+                    "commands": { "model": "--exclude" },
+                    "description": "Cell types to leave out, comma-separated."
+                },
+                "date": {
+                    "type": "string",
+                    "pattern": "^[0-9]{8}$",
+                    "errorMessage": "must be a date as YYYYMMDD",
+                    "commands": { "model": "--date" },
+                    "description": "Date in the result file names (YYYYMMDD). Default: the day the model ran."
+                },
+                "normalization_offsets": {
+                    "type": "string",
+                    "pattern": "^[^=,]+=[^=,]+(,[^=,]+=[^=,]+)*$",
+                    "errorMessage": "must look like K562=0.8606,HepG2=0.8684",
+                    "commands": { "model": "--normalization-offsets" },
+                    "description": "Normalisation factor of each cell type from an earlier run, used instead of computing it."
+                },
+                "plots": {
+                    "type": "boolean",
+                    "default": true,
+                    "commands": { "model": ["--plots", "--no-plots"] },
+                    "description": "Draw the model figures."
+                }
+            }
+        }
+    },
+    "allOf": [
+        { "$ref": "#/$defs/inputs" },
+        { "$ref": "#/$defs/run" },
+        { "$ref": "#/$defs/shared" },
+        { "$ref": "#/$defs/match" },
+        { "$ref": "#/$defs/count" },
+        { "$ref": "#/$defs/model" },
+        { "$ref": "#/$defs/model_inputs" }
+    ]
+}

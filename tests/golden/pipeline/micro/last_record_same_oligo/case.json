@@ -1,0 +1,30 @@
+{
+  "why": "Ct_seq.pl gives the last record of the sorted file the error, CIGAR, tag and position of the record before it. Here the last record (200=) is the better alignment of the two, which is lost.",
+  "satmut": false,
+  "layout": {
+    "orientation": 2,
+    "barcode_length": 20,
+    "link_size": 38,
+    "end_link_size": 16,
+    "barcode_offset": 0
+  },
+  "not_reproduced": "",
+  "v2": {
+    "TTTTTTTTTTTTTTTTTTAC": {
+      "oligos": "oligoA",
+      "counts": "2",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    }
+  },
+  "corrected": {
+    "TTTTTTTTTTTTTTTTTTAC": {
+      "oligos": "oligoA",
+      "counts": "2",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    }
+  }
+}

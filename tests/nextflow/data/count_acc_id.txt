@@ -1,0 +1,6 @@
+fastq/plasmid_r1.fastq	plasmid_r1	DNA	DNA
+fastq/plasmid_r2.fastq	plasmid_r2	DNA	DNA
+fastq/K562_r1.fastq	K562_r1	K562	RNA
+fastq/K562_r2.fastq	K562_r2	K562	RNA
+fastq/HepG2_r1.fastq	HepG2_r1	HepG2	RNA
+topup/plasmid_r1.fastq	plasmid_r1	DNA	DNA

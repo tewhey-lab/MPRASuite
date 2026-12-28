@@ -1,0 +1,6 @@
+plasmid_r1	DNA
+plasmid_r2	DNA
+K562_r1	K562
+K562_r2	K562
+HepG2_r1	HepG2
+HepG2_r2	HepG2

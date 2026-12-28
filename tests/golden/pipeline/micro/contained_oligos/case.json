@@ -1,0 +1,41 @@
+{
+  "why": "Some oligos are a part of another one, such as the shorter allele of a deletion near the end. All their bases match the longer one as well. The old code then took either; v2 compares whole oligos.",
+  "satmut": false,
+  "layout": {
+    "orientation": 2,
+    "barcode_length": 20,
+    "link_size": 38,
+    "end_link_size": 16,
+    "barcode_offset": 0
+  },
+  "not_reproduced": "",
+  "v2": {
+    "AACCATACTTCTTGTAACAG": {
+      "oligos": "oligoA",
+      "counts": "3",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    },
+    "AATCGCCGGGTGACAGTCTA": {
+      "oligos": "shorter",
+      "counts": "3",
+      "error": "0.000",
+      "flag": "0"
+    },
+    "ACCTTACGAGACATAAGGAG": {
+      "oligos": "inner",
+      "counts": "3",
+      "error": "0.000",
+      "flag": "0"
+    }
+  },
+  "corrected": {
+    "ACCTTACGAGACATAAGGAG": {
+      "oligos": "oligoA,shorter",
+      "counts": "2,1",
+      "error": "0.100,0.095",
+      "flag": "1"
+    }
+  }
+}

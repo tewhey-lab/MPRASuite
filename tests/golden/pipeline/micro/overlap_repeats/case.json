@@ -1,0 +1,27 @@
+{
+  "why": "Repeats in the 26-base overlap give several ways to join the mates; the one with the lowest mismatch density wins, then the lowest quality of the mismatches, then the longest overlap. An overlap of nothing but repeats is joined wrongly, in v2 too.",
+  "satmut": false,
+  "layout": {
+    "orientation": 2,
+    "barcode_length": 20,
+    "link_size": 38,
+    "end_link_size": 16,
+    "barcode_offset": 0
+  },
+  "not_reproduced": "",
+  "v2": {
+    "AACCATACTTCTTGTAACAG": {
+      "flag": "2"
+    },
+    "ACCTTACGAGACATAAGGAG": {
+      "oligos": "polyA",
+      "flag": "0"
+    },
+    "ACGGATCAGCTTACGTTTTA": {
+      "oligos": "dinucleotide",
+      "flag": "0",
+      "error": "0.005"
+    }
+  },
+  "corrected": {}
+}

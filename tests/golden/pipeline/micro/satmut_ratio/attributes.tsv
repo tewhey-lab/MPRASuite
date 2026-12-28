@@ -1,0 +1,8 @@
+ID	SNP	chr	pos	ref_allele	alt_allele	allele	window	strand	project	haplotype	sat_ref_parent	sat_ref	sat_mut
+m0	NA	NA	NA	NA	NA	NA	NA	fwd	NA	NA	P	NA	NA
+m50	NA	NA	NA	NA	NA	NA	NA	fwd	NA	NA	P	NA	NA
+B2	NA	NA	NA	NA	NA	NA	NA	fwd	NA	NA	Q	NA	NA
+m100	NA	NA	NA	NA	NA	NA	NA	fwd	NA	NA	P	NA	NA
+n0	NA	NA	NA	NA	NA	NA	NA	fwd	NA	NA	Q	NA	NA
+oligoB	NA	NA	NA	NA	NA	NA	NA	fwd	NA	NA	NA	NA	NA
+oligoD	NA	NA	NA	NA	NA	NA	NA	fwd	NA	NA	NA	NA	NA

@@ -1,0 +1,19 @@
+{
+  "about": "Options that exclude each other. contradiction_cases.nf checks the workflow with this file, test_contract.py the commands. `refused` is the number of refused combinations of `values` for each preset.",
+  "values": {
+    "reproduce_errors": [null, true],
+    "legacy_method": [null, true, false],
+    "paired": [null, true, false],
+    "glm_design": [null, "interaction", "nested", "paired"]
+  },
+  "refused": {"v2": 51, "mprasuite-dev": 27, "mprasuite-1.0": 27, "encode-2022-09": 32, "encode-2022-12": 37, "encode-2023-02": 27, "ENCSR753ZRI": 32, "ENCSR645XWQ": 32, "ENCSR410EJE": 32, "ENCSR222QJT": 32, "ENCSR505LQA": 32, "ENCSR554UKK": 32, "ENCSR443ZPY": 32, "ENCSR386XIB": 32, "ENCSR833BYO": 32, "ENCSR873QHK": 32, "ENCSR579QGV": 32, "ENCSR971PLA": 32, "ENCSR274WZF": 37, "ENCSR811QES": 37, "ENCSR888DPV": 37, "ENCSR856SQG": 37, "ENCSR587IBO": 37, "ENCSR909JVP": 27, "ENCSR694VUM": 27},
+  "cases": [
+    {"name": "version 2 has no errors", "given": {"preset": "v2", "reproduce_errors": true}, "workflow": "--reproduce_errors needs the --preset of an earlier release, for example ENCSR274WZF", "command": "reproduce_errors needs the preset of an earlier release"},
+    {"name": "errors without their method", "given": {"preset": "ENCSR811QES", "reproduce_errors": true, "legacy_method": false}, "workflow": "--reproduce_errors contradicts --legacy_method false: the errors belong to the method of that release", "command": "reproduce_errors needs legacy_method"},
+    {"name": "unpaired, but the preset is paired by design", "given": {"preset": "ENCSR753ZRI", "paired": false}, "workflow": "--paired false contradicts the design of this preset, which is paired; add --glm_design interaction or nested", "command": "--unpaired contradicts the design 'paired'"},
+    {"name": "unpaired and a paired design", "given": {"preset": "v2", "paired": false, "glm_design": "paired"}, "workflow": "--paired false contradicts --glm_design paired; add --glm_design interaction or nested", "command": "--unpaired contradicts the design 'paired'"},
+    {"name": "paired and an unpaired design", "given": {"preset": "v2", "paired": true, "glm_design": "nested"}, "workflow": "--glm_design nested is for the unpaired model; add --paired false", "command": "--glm-design nested is for the unpaired model"},
+    {"name": "the preset is paired, the design is not", "given": {"preset": "ENCSR274WZF", "glm_design": "interaction"}, "workflow": "--glm_design interaction is for the unpaired model; add --paired false", "command": "--glm-design interaction is for the unpaired model"},
+    {"name": "nothing wrong: the unpaired model of a paired release", "given": {"preset": "ENCSR274WZF", "paired": false, "glm_design": "nested"}, "workflow": null, "command": null}
+  ]
+}

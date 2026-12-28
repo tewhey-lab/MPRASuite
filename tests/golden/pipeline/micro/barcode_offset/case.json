@@ -1,0 +1,43 @@
+{
+  "why": "Three bases before the barcode (option of the dev version).",
+  "satmut": false,
+  "layout": {
+    "orientation": 2,
+    "barcode_length": 20,
+    "link_size": 38,
+    "end_link_size": 16,
+    "barcode_offset": 3
+  },
+  "not_reproduced": "",
+  "v2": {
+    "AACCATACTTCTTGTAACAG": {
+      "oligos": "oligoA",
+      "counts": "2",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    },
+    "AATCGCCGGGTGACAGTCTT": {
+      "oligos": "oligoB",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    },
+    "GACCTTACGAGACATAAGGA": {
+      "oligos": "oligoC",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    }
+  },
+  "corrected": {
+    "ACCTTACGAGACATAAGGAG": null,
+    "GACCTTACGAGACATAAGGA": {
+      "oligos": "oligoC",
+      "counts": "1",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    }
+  }
+}

@@ -1,0 +1,71 @@
+{
+  "why": "Two oligos of the library have the same sequence. The old code gave each of their reads to one of them, by the same hash as in equal_alignments; v2 gives them one entry.",
+  "satmut": false,
+  "layout": {
+    "orientation": 2,
+    "barcode_length": 20,
+    "link_size": 38,
+    "end_link_size": 16,
+    "barcode_offset": 0
+  },
+  "not_reproduced": "",
+  "v2": {
+    "AACCATACTTCTTGTAACAG": {
+      "oligos": "(oligoA;twin)",
+      "counts": "2",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    },
+    "AATCGCCGGGTGACAGTCTA": {
+      "oligos": "(oligoA;twin)",
+      "counts": "2",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    },
+    "ACCTTACGAGACATAAGGAG": {
+      "oligos": "(oligoA;twin)",
+      "counts": "2",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    },
+    "ACGGATCAGCTTACGTTTTA": {
+      "oligos": "(oligoA;twin)",
+      "counts": "2",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    },
+    "AGAGACCCTTTTTTATACCC": {
+      "oligos": "(oligoA;twin)",
+      "counts": "2",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    },
+    "AGAGCATGCTAGACTTCCCA": {
+      "oligos": "(oligoA;twin)",
+      "counts": "2",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    },
+    "AGCTAACCAGCTTAGAAGCA": {
+      "oligos": "(oligoA;twin)",
+      "counts": "2",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    },
+    "ATCAGCTCAACCTACTTAGT": {
+      "oligos": "(oligoA;twin)",
+      "counts": "2",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    }
+  },
+  "corrected": {}
+}

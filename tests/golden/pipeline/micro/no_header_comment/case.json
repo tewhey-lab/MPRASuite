@@ -1,0 +1,28 @@
+{
+  "why": "awk takes field 3 as the barcode, counting the read name and its comment as two. Without a comment that is the oligo sequence.",
+  "satmut": false,
+  "layout": {
+    "orientation": 2,
+    "barcode_length": 20,
+    "link_size": 38,
+    "end_link_size": 16,
+    "barcode_offset": 0
+  },
+  "not_reproduced": "barcodes are replaced by oligo sequences",
+  "v2": {
+    "AACCATACTTCTTGTAACAG": {
+      "oligos": "oligoA",
+      "counts": "2",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    },
+    "AATCGCCGGGTGACAGTCTA": {
+      "oligos": "oligoB",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    }
+  },
+  "corrected": {}
+}

@@ -1,0 +1,228 @@
+#!/usr/bin/env python3
+"""Stands in for mprasuite in the workflow tests.
+
+Accepts the options that the workflow uses, rejects unknown ones and missing files, resolves presets with
+python/mprasuite/presets.py, and writes small files with the right names. Their content shows which inputs were used in
+which order. Each call is recorded in $MPRASUITE_CALLS/<command>.<library or replicate>.json. test_contract.py checks that
+the real commands have the same options.
+
+The first call of every name in $MPRASUITE_KILL kills itself, as the kernel does with a task that needs too much memory.
+MPRASUITE_FAIL=model.A=report.B makes the first of these calls fail once the second one was made, or after a minute.
+"""
+
+import gzip
+import json
+import os
+import signal
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "python"))
+from mprasuite import presets
+
+PRESET_AREA = {"match": "match", "count-barcodes": "count", "count-compile": "count", "qc-count": "count", "model": "model"}
+FILES = {
+    "match": ["reads1", "reads2", "reference", "attributes"],
+    "qc-match": ["preseq", "attributes"],
+    "count-barcodes": ["fastq"],
+    "count-compile": ["dictionary", "samples"],
+    "qc-count": [],
+    "model": ["counts", "attributes", "condition"],
+    "export": ["counts", "attributes", "condition", "model-summary"],
+    "compare-methods": ["model-summary", "oligos", "variants"],
+    "report": [],
+}
+OPTIONS = {
+    "match": ["id", "outdir", "threads"],
+    "qc-match": ["id", "outdir", "match-dir"],
+    "count-barcodes": ["sample", "outdir", "threads"],
+    "count-compile": ["id", "outdir", "threads", "barcodes-dir"],
+    "qc-count": ["id", "outdir", "threads", "count-dir"],
+    "model": ["id", "outdir", "threads", "neg-ctrl", "pos-ctrl", "exclude", "date", "normalization-offsets"],
+    "export": ["id", "outdir", "pools"],
+    "compare-methods": ["outdir", "model-results", "others"],
+    "report": ["id", "outdir", "inputs"],
+}
+# flag -> the preset option it sets and its value, or None for a flag that is no preset option
+FLAGS = {
+    "match": {"reproduce-errors": ("reproduce_errors", True)},
+    "count-compile": {
+        "reproduce-errors": ("reproduce_errors", True),
+        "write-tags": None,
+        "gzip": ("gzip", True),
+        "no-gzip": ("gzip", False),
+        "legacy-stats": ("legacy_stats", True),
+        "no-legacy-stats": ("legacy_stats", False),
+    },
+    "model": {
+        "plots": None,
+        "no-plots": None,
+        "paired": ("paired", True),
+        "unpaired": ("paired", False),
+        "ttest": ("ttest", True),
+        "no-ttest": ("ttest", False),
+        "glm": ("glm", True),
+        "no-glm": ("glm", False),
+        "legacy-method": ("legacy_method", True),
+        "no-legacy-method": ("legacy_method", False),
+        "reproduce-errors": ("reproduce_errors", True),
+    },
+    "export": {"barcodes": None},
+}
+
+
+def parse(command, words):
+    """Splits the command line into options and the preset options it overrides."""
+    area = PRESET_AREA.get(command)
+    known = presets.PRESETS["v2"][area] if area else {}
+    options, overrides = {}, {}
+    words = list(words)
+    while words:
+        word = words.pop(0)
+        name = word.removeprefix("--")
+        if name in FLAGS.get(command, {}):
+            if setting := FLAGS[command][name]:
+                overrides[setting[0]] = setting[1]
+            else:
+                options[name] = True
+        elif name in FILES[command] + OPTIONS[command] or (name == "preset" and area):
+            options[name] = words.pop(0)
+        elif name.replace("-", "_") in known:
+            overrides[name.replace("-", "_")] = words.pop(0)
+        else:
+            sys.exit(f"Error: No such option: {word}")
+    return options, overrides
+
+
+def settings(command, preset, overrides):
+    """The options of the preset area after the overrides. `--gzip false` arrives as text."""
+    area = PRESET_AREA.get(command)
+    typed = {k: v == "true" if v in ("true", "false") else v for k, v in overrides.items()}
+    return presets.options(preset, area, **typed) if area else {}
+
+
+def read(path):
+    return (gzip.open if str(path).endswith(".gz") else open)(path, "rt").read()
+
+
+def write(path, text, compress=False):
+    path = Path(f"{path}.gz" if compress else path)
+    if path.suffix == ".gz":
+        path.write_bytes(gzip.compress(text.encode(), mtime=0))
+    else:
+        path.write_text(text)
+
+
+def main():
+    if sys.argv[1:] == ["--version"]:
+        print("mprasuite, version 0.0-fake")
+        return
+    command = sys.argv[1]
+    options, overrides = parse(command, sys.argv[2:])
+    preset = options.pop("preset", None)
+    files = {}
+    for name in FILES[command]:
+        if name in options:
+            paths = [Path(p) for p in options.pop(name).split(",")]
+            for path in paths:
+                if not path.is_file():
+                    sys.exit(f"Error: Invalid value for '--{name}': File '{path}' does not exist.")
+            files[name] = paths
+
+    owner = options.get("id") or options.get("sample") or files["model-summary"][0].name.removesuffix(".model.json")
+    log = Path(os.environ["MPRASUITE_CALLS"])
+    log.mkdir(parents=True, exist_ok=True)
+    record = log / f"{command}.{owner}.json"
+    first = not record.exists()
+    call = {
+        "preset": preset,
+        "overrides": overrides,
+        "options": options,
+        "files": {k: v[0].read_text().splitlines() if k == "samples" else [str(p.resolve()) for p in v] for k, v in files.items()},
+    }
+    record.write_text(json.dumps(call, indent=1, sort_keys=True))
+    if first and record.stem in os.environ.get("MPRASUITE_KILL", "").split():
+        os.kill(os.getpid(), signal.SIGKILL)
+    failing, _, other = os.environ.get("MPRASUITE_FAIL", "").partition("=")
+    if record.stem == failing:
+        end = time.time() + 60
+        while time.time() < end and not (log / f"{other}.json").exists():
+            time.sleep(0.2)
+        sys.exit("Error: this call was to fail")
+
+    out = Path(options["outdir"])
+    out.mkdir(exist_ok=True)
+    chosen = settings(command, preset, overrides)
+    gz = chosen.get("gzip", False)
+    if command == "match":
+        stem = f"{owner}.merged.match.enh.mapped.barcode.ct"
+        write(out / f"{stem}.parsed", "".join(map(read, files["reads1"])), gz)
+        write(out / f"{stem}.plothist", "oligo\t1\t1\n")
+        write(out / f"{stem}.hist", "1\t1\n")
+        write(out / f"{owner}.match.json", "{}")
+        write(out / f"{owner}.match_oligos.tsv.gz", "oligo\n")
+    elif command == "qc-match":
+        folder = Path(options["match-dir"])
+        stem = f"{owner}.merged.match.enh.mapped.barcode.ct"
+        for name in (f"{owner}.match.json", f"{stem}.plothist", f"{stem}.hist", f"{owner}.match_oligos.tsv.gz"):
+            assert (folder / name).is_file(), f"{name} is not in --match-dir"
+        write(out / f"{owner}.match_qc.json", "{}")
+        write(out / f"{owner}.match_qc.png", "")
+        write(out / f"{owner}.odd_oligos.tsv", "")
+    elif command == "count-barcodes":
+        write(out / f"{owner}.barcodes.tsv.gz", "".join(map(read, files["fastq"])))
+        write(out / f"{owner}.barcodes.json", "{}")
+    elif command == "count-compile":
+        header, *samples = [line.split("\t") for line in read(files["samples"][0]).splitlines()]
+        assert header == ["replicate", "celltype", "material"], header
+        names = [sample[0] for sample in samples]
+        folder = Path(options["barcodes-dir"])
+        expected = sorted(f"{name}.barcodes.{kind}" for name in names for kind in ("json", "tsv.gz"))
+        assert sorted(p.name for p in folder.iterdir()) == expected, "barcodes do not match samples.tsv"
+        reads = "".join(f"{name}: {read(folder / f'{name}.barcodes.tsv.gz')!r}\n" for name in names)
+        write(out / f"{owner}.count", "\t".join(["Barcode", "Oligo", *names]) + "\n" + reads, gz)
+        for celltype in dict.fromkeys(sample[1] for sample in samples if sample[1] != "DNA"):
+            write(out / f"{owner}_{celltype}.counts", celltype, gz)
+        for kind in ("oligo_counts", "oligo_barcodes"):
+            write(out / f"{owner}.{kind}.tsv.gz", "\t".join(["Oligo", *names]) + "\n")
+        write(out / f"{owner}_condition.txt", "".join(f"{name}\t{celltype}\n" for name, celltype, _ in samples))
+        for name in names if options.get("write-tags") else []:
+            write(out / f"{name}.tag", "", gz)
+        for name in (f"{owner}.stats", f"{owner}.log", f"{owner}.count.json"):
+            write(out / name, "{}")
+    elif command == "qc-count":
+        for name in (f"{owner}.count.json", f"{owner}.oligo_counts.tsv.gz", f"{owner}.oligo_barcodes.tsv.gz"):
+            assert (Path(options["count-dir"]) / name).is_file(), f"{name} is not in --count-dir"
+        write(out / f"{owner}.count_qc.json", "{}")
+        write(out / f"{owner}.count_qc.png", "")
+    elif command == "model":
+        date = options.get("date", "20000101")
+        cells = dict.fromkeys(line.split("\t")[1] for line in read(files["condition"][0]).splitlines())
+        for folder in ["results"] + ([] if options.get("no-plots") else ["plots"]):
+            (out / folder).mkdir()
+        write(out / "results" / f"{owner}_{date}_counts.out", "")
+        for cell in [c for c in cells if c != "DNA"]:
+            write(out / "results" / f"{owner}_{cell}_{date}.out", "")
+            write(out / "results" / f"{owner}_{cell}_{chosen['glm_suffix']}_{date}.out", "")
+        if not options.get("no-plots"):
+            write(out / "plots" / "correlation.pdf", "")
+        write(out / f"{owner}.model.json", "{}")
+    elif command == "export":
+        for table in ("oligos", "variants"):
+            write(out / f"{owner}.{table}.tsv.gz", "")
+        for cell in dict.fromkeys(line.split("\t")[1] for line in read(files["condition"][0]).splitlines()):
+            for table in ("samples.tsv", "sums.tsv.gz", *(["pools.tsv.gz"] if options.get("barcodes") else [])) if cell != "DNA" else ():
+                write(out / f"{owner}_{cell}.{table}", "")
+    elif command == "compare-methods":
+        results, others = (sorted(p.name for p in Path(options[name]).iterdir()) for name in ("model-results", "others"))
+        assert any(name.endswith(".out") for name in results), "no results of the model"
+        write(out / f"{owner}_K562_activity_methods.tsv", "\n".join(others))
+        for suffix in ("json", "png", "pdf"):
+            write(out / f"{owner}.methods.{suffix}", "{}")
+    elif command == "report":
+        write(out / f"{owner}.report.html", "\n".join(sorted(p.name for p in Path(options["inputs"]).iterdir())))
+
+
+if __name__ == "__main__":
+    main()

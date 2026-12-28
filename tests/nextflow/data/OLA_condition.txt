@@ -1,0 +1,2 @@
+plasmid_r1	DNA
+K562_r1	K562

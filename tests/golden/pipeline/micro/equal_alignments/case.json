@@ -1,0 +1,111 @@
+{
+  "why": "Reads exactly between two oligos align equally well to both. minimap2 then chooses by a hash of the query name, which is READ#BARCODE; the choice must not depend on anything else. v2 names neither.",
+  "satmut": false,
+  "layout": {
+    "orientation": 2,
+    "barcode_length": 20,
+    "link_size": 38,
+    "end_link_size": 16,
+    "barcode_offset": 0
+  },
+  "not_reproduced": "",
+  "v2": {
+    "AACCATACTTCTTGTAACAG": {
+      "oligos": "*",
+      "counts": "1",
+      "flag": "2",
+      "error": "0.005"
+    },
+    "AATCGCCGGGTGACAGTCTA": {
+      "oligos": "*",
+      "counts": "1",
+      "flag": "2",
+      "error": "0.005"
+    },
+    "ACCTTACGAGACATAAGGAG": {
+      "oligos": "*",
+      "counts": "1",
+      "flag": "2",
+      "error": "0.005"
+    },
+    "ACGGATCAGCTTACGTTTTA": {
+      "oligos": "*",
+      "counts": "1",
+      "flag": "2",
+      "error": "0.005"
+    },
+    "AGAGACCCTTTTTTATACCC": {
+      "oligos": "*",
+      "counts": "1",
+      "flag": "2",
+      "error": "0.005"
+    },
+    "AGAGCATGCTAGACTTCCCA": {
+      "oligos": "*",
+      "counts": "1",
+      "flag": "2",
+      "error": "0.005"
+    },
+    "AGCTAACCAGCTTAGAAGCA": {
+      "oligos": "*",
+      "counts": "1",
+      "flag": "2",
+      "error": "0.005"
+    },
+    "ATCAGCTCAACCTACTTAGT": {
+      "oligos": "*",
+      "counts": "1",
+      "flag": "2",
+      "error": "0.005"
+    },
+    "ATGGAGTTTAAGGGGTTTTG": {
+      "oligos": "*",
+      "counts": "1",
+      "flag": "2",
+      "error": "0.005"
+    },
+    "ATGGATTTGAGTGTGGTCTG": {
+      "oligos": "*",
+      "counts": "1",
+      "flag": "2",
+      "error": "0.005"
+    },
+    "ATTACGACCTAGGTTTAGCG": {
+      "oligos": "*",
+      "counts": "1",
+      "flag": "2",
+      "error": "0.005"
+    },
+    "CATTGTTCTCAGCAAGTGCT": {
+      "oligos": "*",
+      "counts": "1",
+      "flag": "2",
+      "error": "0.005"
+    },
+    "CATTTGTACTGTACCGCTTA": {
+      "oligos": "*",
+      "counts": "1",
+      "flag": "2",
+      "error": "0.005"
+    },
+    "CCAAATTCAGGGTAGTTCAA": {
+      "oligos": "*",
+      "counts": "1",
+      "flag": "2",
+      "error": "0.005"
+    },
+    "CCTTTCCACGGTGTGGGTAT": {
+      "oligos": "*",
+      "counts": "1",
+      "flag": "2",
+      "error": "0.005"
+    },
+    "CGCTCTGTTGGCATCGATCG": {
+      "oligos": "*",
+      "counts": "1",
+      "flag": "2",
+      "error": "0.005"
+    }
+  },
+  "corrected": {}
+}

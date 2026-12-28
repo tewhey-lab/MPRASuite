@@ -1,0 +1,41 @@
+{
+  "why": "An unmapped read counts as the oligo `*` with error 1, and collides like any other oligo.",
+  "satmut": false,
+  "layout": {
+    "orientation": 2,
+    "barcode_length": 20,
+    "link_size": 38,
+    "end_link_size": 16,
+    "barcode_offset": 0
+  },
+  "not_reproduced": "",
+  "v2": {
+    "AACCATACTTCTTGTAACAG": {
+      "oligos": "*",
+      "counts": "2",
+      "flag": "2",
+      "error": "1.000"
+    },
+    "AATCGCCGGGTGACAGTCTA": {
+      "oligos": "oligoA,*",
+      "counts": "5,1",
+      "flag": "1",
+      "error": "0.000,1.000"
+    },
+    "ACCTTACGAGACATAAGGAG": {
+      "oligos": "oligoB",
+      "counts": "10",
+      "reads": "11",
+      "flag": "0",
+      "error": "0.000",
+      "cigar": "200="
+    },
+    "ACGGATCAGCTTACGTTTTA": {
+      "oligos": "*",
+      "counts": "10",
+      "reads": "11",
+      "flag": "2"
+    }
+  },
+  "corrected": {}
+}

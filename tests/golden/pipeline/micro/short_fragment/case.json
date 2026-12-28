@@ -1,0 +1,52 @@
+{
+  "why": "In a fragment shorter than the reads, FLASH2 decides mismatches with the qualities of the wrong positions of read 2. Here the better base loses in the old versions.",
+  "satmut": false,
+  "layout": {
+    "orientation": 2,
+    "barcode_length": 20,
+    "link_size": 38,
+    "end_link_size": 16,
+    "barcode_offset": 0
+  },
+  "not_reproduced": "",
+  "v2": {
+    "AACCATACTTCTTGTAACAG": {
+      "oligos": "short",
+      "counts": "1",
+      "flag": "0",
+      "error": "0.000"
+    },
+    "AATCGCCGGGTGACAGTCTA": {
+      "oligos": "short",
+      "counts": "1",
+      "flag": "0",
+      "error": "0.000"
+    },
+    "ACCTTACGAGACATAAGGAG": {
+      "oligos": "short",
+      "counts": "1",
+      "flag": "0",
+      "error": "0.000"
+    }
+  },
+  "corrected": {
+    "AACCATACTTCTTGTAACAG": {
+      "oligos": "short",
+      "counts": "1",
+      "flag": "0",
+      "error": "0.000"
+    },
+    "AATCGCCGGGTGACAGTCTA": {
+      "oligos": "short",
+      "counts": "1",
+      "flag": "0",
+      "error": "0.000"
+    },
+    "ACCTTACGAGACATAAGGAG": {
+      "oligos": "short",
+      "counts": "1",
+      "flag": "0",
+      "error": "0.000"
+    }
+  }
+}

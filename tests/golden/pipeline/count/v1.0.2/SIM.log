@@ -1,0 +1,28 @@
+Stats for plasmid_r1
+Flag	BC Count	Read Sum
+-	850	1726
+0	1675	6548
+1	98	469
+2	22	92
+counted	1675	6548
+Stats for plasmid_r2
+Flag	BC Count	Read Sum
+-	738	1407
+0	1573	5376
+1	91	383
+2	26	79
+counted	1573	5376
+Stats for k562_r1
+Flag	BC Count	Read Sum
+-	1215	3200
+0	1540	10574
+1	89	801
+2	20	92
+counted	1540	10574
+Stats for k562_r2
+Flag	BC Count	Read Sum
+-	1233	3421
+0	1563	11536
+1	90	766
+2	24	100
+counted	1563	11536

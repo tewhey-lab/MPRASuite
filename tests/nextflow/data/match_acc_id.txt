@@ -1,0 +1,4 @@
+fastq/OLA_S1_L001_R1_001.fastq OLA_r1
+fastq/OLA_S1_L001_R2_001.fastq OLA_r2
+fastq/OLA_S1_L002_R1_001.fastq OLA_r1
+fastq/OLA_S1_L002_R2_001.fastq OLA_r2
