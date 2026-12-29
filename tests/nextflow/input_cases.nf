@@ -68,6 +68,10 @@ workflow {
             ['u.csv line 2: a value is in a column that has no name in the header'],
         ],
         'step misspelt': [[input: table('f.csv', [header, 'OLA,cuont,p1,DNA,DNA,FQ/plasmid_r1.fastq,'])], ["f.csv line 2: step must be match or count, not 'cuont'"]],
+        'match row without read 1': [
+            [input: table('g1.csv', [header, 'OLA,match,,,,,FQ/OLA_S1_L001_R2_001.fastq']), reference: reference],
+            ['g1.csv line 2: fastq_1 is empty; a match row needs it'],
+        ],
         'match row without read 2': [
             [input: table('g.csv', [header, 'OLA,match,,,,FQ/OLA_S1_L001_R1_001.fastq,']), reference: reference],
             ['g.csv line 2: fastq_2 is empty; a match row needs it'],
@@ -170,12 +174,19 @@ workflow {
             [input: sheet, dictionary: dictionary, condition: condition],
             ['library OLA: --condition describes the columns of --counts, which is not given'],
         ],
+        'condition separated by spaces': [
+            [library: 'OLA', counts: counts, attributes: attributes, condition: table('space_condition.txt', ['plasmid_r1 DNA', 'K562_r1 K562'])],
+            [
+                'space_condition.txt line 1: expected 2 tab-separated columns (replicate, cell type), found 1',
+                'space_condition.txt line 2: expected 2 tab-separated columns (replicate, cell type), found 1',
+            ],
+        ],
         'condition without DNA': [
-            [library: 'OLA', counts: counts, attributes: attributes, condition: table('s_condition.txt', ['Plasmid_r1 Plasmid', 'K562_r1 K562'])],
+            [library: 'OLA', counts: counts, attributes: attributes, condition: table('s_condition.txt', ['Plasmid_r1\tPlasmid', 'K562_r1\tK562'])],
             ['library OLA: s_condition.txt has no replicate of cell type DNA, only Plasmid, K562; label the plasmid replicates DNA'],
         ],
         'cell type that cannot be part of a file name': [
-            [library: 'OLA', counts: counts, attributes: attributes, condition: table('y_condition.txt', ['plasmid_r1 DNA', 'K562_r1 K562(dox)'])],
+            [library: 'OLA', counts: counts, attributes: attributes, condition: table('y_condition.txt', ['plasmid_r1\tDNA', 'K562_r1\tK562(dox)'])],
             ["library OLA: cell type 'K562(dox)' in y_condition.txt may contain only letters, digits, dot, underscore and hyphen"],
         ],
         'counts by oligo for MPRAnalyze': [

@@ -168,6 +168,8 @@ def options(name: str, area: str, **overrides) -> dict:
             base["max_similar_share"] = max(base["max_similar_share"], base["max_second_share"])
     if base["reproduce_errors"] and not base.get("legacy_method", True):
         raise ValueError("reproduce_errors needs legacy_method: the errors belong to the method of an earlier release")
+    if base["reproduce_errors"] and not base.get("legacy_stats", True):
+        raise ValueError("reproduce_errors needs legacy_stats: the errors belong to the method of an earlier release")
     return base
 
 

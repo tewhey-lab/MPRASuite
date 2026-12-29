@@ -9,7 +9,7 @@ from pathlib import Path
 import click
 from jinja2 import Environment, PackageLoader
 
-from . import __version__
+from . import __version__, rcompat
 from .checks import five_checks
 
 STEPS = ("match", "match_qc", "count", "count_qc", "model", "methods")
@@ -18,7 +18,7 @@ FIGURES = ("match_qc", "count_qc", "methods")
 
 @click.command()
 @click.option("--inputs", required=True, type=click.Path(exists=True, file_okay=False, path_type=Path),
-              help="Directory with the .json summaries, and the QC figures as .png, of one or more steps")
+              help="Directory with the .json summaries, and the QC/model figures as .png, of one or more steps")
 @click.option("--id", "library", required=True)
 @click.option("--outdir", required=True, type=click.Path(file_okay=False, path_type=Path))
 def report(inputs, library, outdir):
@@ -35,11 +35,38 @@ def report(inputs, library, outdir):
         raise click.ClickException(f"no summary of {library} in {inputs}; expected for example {library}.match.json")
     images = {step: inputs / f"{library}.{step}.png" for step in FIGURES}
     figures = {k: base64.b64encode(p.read_bytes()).decode() for k, p in images.items() if p.is_file()}
+    model_plots = _collect_model_plots(inputs, library, data.get("model"))
     outdir.mkdir(parents=True, exist_ok=True)
-    (outdir / f"{library}.report.html").write_text(render(library, data, figures))
+    with rcompat.complete_file(outdir / f"{library}.report.html") as partial:
+        partial.write_text(render(library, data, figures, model_plots=model_plots))
 
 
-def render(library: str, data: dict, figures: dict) -> str:
+def _collect_model_plots(inputs: Path, library: str, model: dict | None) -> dict:
+    """Base64-encoded PNG figures written by `mprasuite model`, if present in `inputs`."""
+    if not model:
+        return {}
+    date = model.get("date", "")
+    prefix = f"{library}_{date}" if date else library
+    found: dict = {}
+    for kind in ("normalization", "replicates"):
+        path = inputs / f"{prefix}_{kind}.png"
+        if path.is_file():
+            found[kind] = base64.b64encode(path.read_bytes()).decode()
+    cells = {}
+    for cell in model.get("cell_types", {}):
+        cell_imgs = {}
+        for kind in ("activity", "skew"):
+            path = inputs / f"{prefix}_{kind}_{cell}.png"
+            if path.is_file():
+                cell_imgs[kind] = base64.b64encode(path.read_bytes()).decode()
+        if cell_imgs:
+            cells[cell] = cell_imgs
+    if cells:
+        found["cells"] = cells
+    return found
+
+
+def render(library: str, data: dict, figures: dict, model_plots: dict | None = None) -> str:
     env = Environment(loader=PackageLoader("mprasuite"), autoescape=True, trim_blocks=True, lstrip_blocks=True)
     env.filters |= {
         "n": lambda v: "–" if v is None else f"{v:,.0f}",
@@ -50,8 +77,9 @@ def render(library: str, data: dict, figures: dict) -> str:
     warnings = [(step, w) for step in ("match", "count", "model", "methods") for w in data.get(step, {}).get("warnings", [])]
     checks = five_checks(*(data.get(step) for step in ("match", "match_qc", "count")))
     return env.get_template("report.html.j2").render(
-        library=library, version=__version__, warnings=warnings, figures=figures, replicates=_replicates(data),
-        unstable=_unstable(data.get("model", {})), second_oligos=_second_oligos(data), checks=checks, losses=_losses(data), **{step: data.get(step) for step in STEPS},
+        library=library, version=__version__, warnings=warnings, figures=figures, model_plots=model_plots or {},
+        replicates=_replicates(data), unstable=_unstable(data.get("model", {})), second_oligos=_second_oligos(data),
+        checks=checks, losses=_losses(data), **{step: data.get(step) for step in STEPS},
     )
 
 

@@ -7,11 +7,11 @@ include { MPRASUITE } from './workflows/mprasuite'
 
 workflow {
     main:
-    def values = checkParameters(params, workflow.commandLine)
-    if (values.help) {
+    if (params.help in [true, 'true']) {
         println(helpText())
         exit(0)
     }
+    def values = checkParameters(params, workflow.commandLine)
     def plan = planLibraries(values)
     def commands = ['match', 'count-barcodes', 'count-compile', 'qc-count', 'model']
     def options = commands.collectEntries { command -> [command, commandOptions(command, values)] }

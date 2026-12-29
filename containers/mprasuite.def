@@ -9,7 +9,12 @@ Stage: build
     pyproject.toml /src/pyproject.toml
     README.md /src/README.md
     LICENSE /src/LICENSE
-    rust /src/rust
+    rust/Cargo.toml /src/rust/Cargo.toml
+    rust/Cargo.lock /src/rust/Cargo.lock
+    rust/mpra-core /src/rust/mpra-core
+    rust/mpra-stats /src/rust/mpra-stats
+    rust/mpra-py /src/rust/mpra-py
+    rust/vendor /src/rust/vendor
     python /src/python
 
 %post
@@ -20,7 +25,8 @@ Stage: build
     apt-get install -y --no-install-recommends gcc libc6-dev zlib1g-dev python3 python3-pip
     pip install --no-cache-dir --break-system-packages 'maturin>=1.7,<2'
     cd /src
-    maturin build --release --strip --out /wheels
+    rm -f python/mprasuite/_native*.so
+    maturin build --locked --release --strip --out /wheels
 
 Bootstrap: docker
 From: python:3.12-slim-trixie
@@ -40,7 +46,7 @@ Stage: final
     mprasuite --version
 
 %environment
-    export MPLCONFIGDIR=/tmp/matplotlib
+    export MPLCONFIGDIR="${TMPDIR:-/tmp}/matplotlib-${USER:-$(id -u)}-$$"
 
 %runscript
     exec mprasuite "$@"

@@ -30,11 +30,18 @@ variants <- read(given$variants)
 dna <- samples$replicate[samples$material == "DNA"]
 rna <- samples$replicate[samples$material == "RNA"]
 replicates <- length(rna)
+if (length(dna) < replicates) {
+    message("mpralm: ", length(dna), " DNA replicate(s) reused across ", replicates, " RNA replicates; plasmid variance may be underestimated.")
+}
 number <- max(length(dna), replicates)
 partner <- split(rep_len(dna, number), rep_len(seq_len(replicates), number))
-counts <- lapply(list(DNA = partner, RNA = as.list(rna)), function(columns) sapply(columns, function(names) rowSums(sums[names])))
-# Few plasmid reads in any replicate make the ratio useless. This is the filter of the authors.
-measured <- rowSums(counts$DNA >= 10) == replicates & rowSums(counts$RNA) > 0
+sum_cols <- function(columns) {
+    m <- vapply(columns, function(names) rowSums(sums[names]), numeric(nrow(sums)))
+    if (is.null(dim(m))) matrix(m, nrow = nrow(sums), ncol = length(columns)) else m
+}
+counts <- list(DNA = sum_cols(partner), RNA = sum_cols(as.list(rna)))
+# Few plasmid reads in any replicate make the ratio useless. Apply the >= 10 filter symmetrically to each DNA replicate.
+measured <- rowSums(sums[dna] >= 10) == length(dna) & rowSums(counts$RNA) > 0
 
 # The size factors of MPRAmodel, so that an activity of 0 means the same: that of most oligos, not the average of the library
 depth <- setNames(samples$size_factor, samples$replicate)
@@ -66,8 +73,10 @@ estimate <- function(dna, rna, design, coefficient, ...) {
 save <- function(ids, result, name, kind) {
     names(result)[1] <- name
     path <- paste0(given$prefix, ".mpralm.", kind, ".tsv")
-    write.table(cbind(ID = ids, result), paste0(path, ".part"), sep = "\t", quote = FALSE, row.names = FALSE)
-    invisible(file.rename(paste0(path, ".part"), path))  # nobody finds a table that is half written
+    part <- paste0(path, ".part.", Sys.getpid())
+    on.exit(if (file.exists(part)) unlink(part), add = TRUE)
+    write.table(cbind(ID = ids, result), part, sep = "\t", quote = FALSE, row.names = FALSE)
+    invisible(file.rename(part, path))  # nobody finds a table that is half written
 }
 
 message(sum(measured), " of ", length(measured), " oligos have 10 plasmid reads or more in every replicate. mpralm gets these.")

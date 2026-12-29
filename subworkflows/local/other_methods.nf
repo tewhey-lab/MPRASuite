@@ -33,7 +33,7 @@ workflow OTHER_METHODS {
         .combine(expected, by: 0)
         .map { id, files, number -> [groupKey(id, number), files] }
         .groupTuple(remainder: true)
-        .map { id, files -> [id.toString(), files.flatten()] }
+        .map { id, files -> [id.toString(), files.flatten().sort(false) { f -> f.name }] }
     COMPARE_METHODS(results.join(summary).join(names).join(tables))
 
     emit:
@@ -43,7 +43,7 @@ workflow OTHER_METHODS {
 // [library, cell type, samples, sums, pools or []] from the files <library>_<cell type>.<content> of all cell types
 def byCellType(id, samples, sums, pools) {
     return [samples].flatten().collect { table ->
-        def stem = table.name - '.samples.tsv'
+        def stem = table.name.replaceFirst(/\.samples\.tsv$/, '')
         return [id, stem.substring(id.length() + 1), table, named(sums, "${stem}.sums.tsv.gz"), named(pools, "${stem}.pools.tsv.gz")]
     }
 }

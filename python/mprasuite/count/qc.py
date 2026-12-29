@@ -25,11 +25,12 @@ from .stats import FAILED_ALIGNMENT, GOOD, NOT_IN_DICTIONARY, SEVERAL_OLIGOS
 BARCODES_PER_OLIGO = 10
 READS_PER_OLIGO = 20
 
+# flag -> (json_key, display_label, color)
 CATEGORIES = {
-    GOOD: ("one oligo", "#0072B2"),
-    SEVERAL_OLIGOS: ("several oligos", "#E69F00"),
-    FAILED_ALIGNMENT: ("failed alignment", "#009E73"),
-    NOT_IN_DICTIONARY: ("not in dictionary", "#C4C4C4"),
+    GOOD: ("one oligo", "Assigned", "#0072B2"),
+    SEVERAL_OLIGOS: ("several oligos", "Ambiguous (>1 oligo)", "#E69F00"),
+    FAILED_ALIGNMENT: ("failed alignment", "High error / unmapped", "#009E73"),
+    NOT_IN_DICTIONARY: ("not in dictionary", "Not in dictionary", "#C4C4C4"),
 }
 INK, MUTED = "#191919", "#666666"
 REPLICATE_FILL, CELLTYPE_FILL = "#8FBFDD", "#0072B2"
@@ -120,7 +121,7 @@ def _row(celltype, replicate, samples, barcodes: pd.Series, reads: pd.Series) ->
         "celltype": celltype,
         "replicate": replicate,  # None for a cell type as a whole
         "reads": total,
-        "read_fractions": {CATEGORIES[flag][0]: round(n / total, 4) for flag, n in by_flag.items()},
+        "read_fractions": {CATEGORIES[flag][0]: round(n / total, 4) if total else 0.0 for flag, n in by_flag.items()},
         "barcodes_per_oligo": _describe(barcodes, BARCODES_PER_OLIGO),
         "reads_per_oligo": _describe(reads, READS_PER_OLIGO),
         "values": (barcodes.to_numpy(), reads.to_numpy()),
@@ -147,9 +148,9 @@ def replicate_correlation(reads: pd.DataFrame) -> pd.DataFrame:
 
 def draw(title: str, rows: list[dict], correlation: pd.DataFrame) -> Figure:
     # sizes in inches; the correlation panel is square
-    row_height, labels, gap, below, above = 0.21, 1.6, 0.75, 0.9, 0.6
+    row_height, labels, gap, below, above = 0.22, 1.6, 0.78, 0.95, 0.85
     height = row_height * len(rows)
-    figure = Figure(figsize=(labels + 2.1 + 2 * 2.5 + 3 * gap + height + 1.4, below + height + above))
+    figure = Figure(figsize=(labels + 2.1 + 2 * 2.5 + 3 * gap + height + 1.5, below + height + above))
 
     def panel(left, width, bottom=below, height=height):
         w, h = figure.get_size_inches()
@@ -171,21 +172,26 @@ def draw(title: str, rows: list[dict], correlation: pd.DataFrame) -> Figure:
         label.set(color=INK, weight="normal" if row["replicate"] else "bold")
 
     draw_categories(axes[0], rows)
-    draw_distribution(axes[1], rows, "barcodes_per_oligo", 0, "Barcodes per oligo", BARCODES_PER_OLIGO)
-    draw_distribution(axes[2], rows, "reads_per_oligo", 1, "Reads per oligo", READS_PER_OLIGO)
+    draw_distribution(
+        axes[1], rows, "barcodes_per_oligo", 0, "Barcodes per oligo", f"bold: union; dashed: {BARCODES_PER_OLIGO}", BARCODES_PER_OLIGO
+    )
+    draw_distribution(
+        axes[2], rows, "reads_per_oligo", 1, "Reads per oligo", f"bold: mean; dashed: {READS_PER_OLIGO}", READS_PER_OLIGO
+    )
     image = draw_correlation(axes[3], rows, correlation)
     scale_height = min(1.2, height)
-    scale = figure.colorbar(image, cax=panel(left + 0.25, 0.1, below + height - scale_height, scale_height))
+    scale = figure.colorbar(image, cax=panel(left + 0.3, 0.1, below + height - scale_height, scale_height))
     scale.outline.set_visible(False)
-    scale.ax.tick_params(length=0, colors=MUTED)
-    figure.text(0, 1, title, size=11, weight="bold", color=INK, va="top")
+    scale.ax.tick_params(length=2, colors=MUTED)
+    scale.set_label("Pearson r", color=MUTED, size=7.5)
+    figure.text(0, 0.99, title, size=11, weight="bold", color=INK, va="top")
     return figure
 
 
 def draw_categories(axis, rows):
     left = np.zeros(len(rows))
-    for name, color in CATEGORIES.values():
-        width = np.array([row["read_fractions"][name] for row in rows])
+    for key, _display, color in CATEGORIES.values():
+        width = np.array([row["read_fractions"][key] for row in rows])
         axis.barh(
             range(len(rows)), width, left=left, height=0.72, color=color, edgecolor="white", linewidth=0.8
         )
@@ -194,46 +200,54 @@ def draw_categories(axis, rows):
         number(axis, y, f"{100 * row['read_fractions'][CATEGORIES[GOOD][0]]:.0f}%")
         number(axis, y, compact(row["reads"]), left=True)
     axis.set(xlim=(0, 1), xticks=[0, 0.5, 1], xticklabels=["0", "50", "100%"])
-    heading(axis, "Reads by barcode", "one oligo")
-    axis.annotate("reads", (0, 1), (-6, 8), "axes fraction", "offset points", color=MUTED, size=7, ha="right")
+    heading(axis, "Read assignment", "bold: sum across reps", "Assigned")
+    axis.annotate("reads", (0, 1), (-6, 18), "axes fraction", "offset points", color=MUTED, size=7, ha="right")
     axis.legend(
-        handles=[Patch(color=color, label=name) for name, color in CATEGORIES.values()],
+        handles=[Patch(color=color, label=display) for _key, display, color in CATEGORIES.values()],
         loc="upper left",
-        bbox_to_anchor=(0, 0, 1, -0.3 / (axis.get_position().height * axis.figure.get_figheight())),
+        bbox_to_anchor=(0, 0, 1, -0.32 / (axis.get_position().height * axis.figure.get_figheight())),
         ncols=2,
         frameon=False,
-        fontsize=7,
+        fontsize=6.8,
         labelcolor=MUTED,
         handlelength=0.9,
         handleheight=0.9,
-        columnspacing=1,
+        columnspacing=0.9,
         borderpad=0,
     )
 
 
-def draw_distribution(axis, rows, measure, column, title, threshold):
-    """Share of oligos by value, on a logarithmic axis that starts at 0."""
-    top = max(row["values"][column].max() for row in rows)
+def draw_distribution(axis, rows, measure, column, title, subtitle, threshold):
+    """Share of oligos by value, on a logarithmic axis that starts at 0. Clips x display at p99.9 if an outlier dominates."""
+    all_vals = np.concatenate([row["values"][column] for row in rows])
+    raw_max = float(all_vals.max()) if len(all_vals) else 1.0
+    p999 = float(np.ceil(np.quantile(all_vals, 0.999))) if len(all_vals) >= 20 else raw_max
+    top = max(p999 if raw_max > max(2 * p999, 20) else raw_max, 1.0)
     edges = [0]
     while edges[-1] <= top:  # whole numbers, then steps of 12%
         edges.append(max(edges[-1] + 1, int(edges[-1] * 1.12)))
     position = np.log10(np.array(edges) + 0.5)  # the bin of n starts halfway between n - 1 and n
     for y, row in enumerate(rows):
-        density = np.histogram(np.rint(row["values"][column]), bins=edges)[0] / np.diff(position)
-        curve = y + 0.42 - 0.84 * density / density.max()
+        vals = np.rint(row["values"][column])
+        shown = vals[vals <= top] if raw_max > top else vals
+        density = np.histogram(shown, bins=edges)[0] / np.diff(position)
+        peak = density.max()
+        curve = y + 0.42 - 0.84 * (density / peak if peak > 0 else 0)
         color = REPLICATE_FILL if row["replicate"] else CELLTYPE_FILL
         axis.fill_between(
             position, np.append(curve, curve[-1]), y + 0.42, step="post", color=color, linewidth=0
         )
-        median = np.log10(row[measure]["median"] + 1)
+        median = np.log10(min(row[measure]["median"], top) + 1)
         axis.plot([median, median], [y - 0.42, y + 0.42], color=INK, linewidth=1.2, solid_capstyle="butt")
         number(axis, y, f"{100 * row[measure]['fraction_above_threshold']:.0f}%")
     axis.axvline(np.log10(threshold + 1), color=MUTED, linewidth=0.8, dashes=(5, 3), zorder=0)
-    ticks = [0, *(10**k for k in range(7) if 10**k <= top)]
-    axis.set_xticks([np.log10(t + 1) for t in ticks], map(compact, ticks))
+    powers = [10**k for k in range(7) if 10**k <= top and (k > 0 or top <= 20)]
+    ticks = [0, *powers]
+    axis.set_xticks([np.log10(t + 1) for t in ticks], list(map(compact, ticks)))
+    axis.tick_params(axis="x", length=2.5)
     axis.set_xlim(position[0], np.log10(top + 1) * 1.02)
-    heading(axis, title, f"oligos > {threshold}")
-    axis.set_xlabel("line: median", color=MUTED, size=7)
+    heading(axis, title, subtitle, f"> {threshold}")
+    axis.set_xlabel(f"{title} (| median, ┆ {threshold})", color=MUTED, size=7)
 
 
 def draw_correlation(axis, rows, correlation):
@@ -251,14 +265,28 @@ def draw_correlation(axis, rows, correlation):
     axis.set_yticks(shown, order)
     axis.hlines(np.arange(len(rows) + 1) - 0.5, -0.5, len(rows) - 0.5, color="white", linewidth=0.8)
     axis.vlines(np.arange(len(rows) + 1) - 0.5, -0.5, len(rows) - 0.5, color="white", linewidth=0.8)
-    heading(axis, "Correlation of reads per oligo", "")
+    if len(order) <= 20 and np.isfinite(matrix).any():
+        rgba = image.cmap(image.norm(np.nan_to_num(matrix, nan=1.0)))[:, :, :3]
+        luminance = rgba @ (0.2126, 0.7152, 0.0722)
+        for i in shown:
+            for j in shown:
+                if np.isfinite(matrix[i, j]):
+                    axis.text(
+                        j, i, f"{matrix[i, j]:.2f}".replace("0.", "."),
+                        ha="center", va="center", fontsize=5.5,
+                        color="white" if luminance[i, j] < 0.45 else INK,
+                    )
+    heading(axis, "Replicate correlation", "log2(CPM + 1) per oligo", "")
     return image
 
 
-def heading(axis, title, number_title):
+def heading(axis, title, subtitle, number_title):
     points = "axes fraction", "offset points"
-    axis.annotate(title, (0, 1), (0, 8), *points, color=INK, weight="bold")
-    axis.annotate(number_title, (1, 1), (30, 8), *points, color=MUTED, size=7, ha="right")
+    axis.annotate(title, (0, 1), (0, 18), *points, color=INK, weight="bold")
+    if subtitle:
+        axis.annotate(subtitle, (0, 1), (0, 7), *points, color=MUTED, size=6.8)
+    if number_title:
+        axis.annotate(number_title, (1, 1), (30, 18), *points, color=MUTED, size=7, ha="right")
 
 
 def number(axis, y, text, left=False):

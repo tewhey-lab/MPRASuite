@@ -6,9 +6,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   PYTHON: '3.12'
@@ -16,6 +19,7 @@ env:
 jobs:
   rust:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -37,6 +41,7 @@ jobs:
 
   wheel:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -47,7 +52,7 @@ jobs:
         with:
           workspaces: rust
       - run: pip install 'maturin>=1.7,<2'
-      - run: maturin build --release --strip --out dist
+      - run: maturin build --locked --release --strip --out dist
       - uses: actions/upload-artifact@v7
         with:
           name: wheel
@@ -56,6 +61,7 @@ jobs:
   python:
     needs: wheel
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -67,7 +73,9 @@ jobs:
         with:
           name: wheel
           path: dist
-      - run: pip install "$(ls dist/*.whl)[test]" ruff
+      - run: |
+          wheels=(dist/*.whl)
+          pip install "${wheels[0]}[test]" ruff
       - run: mprasuite --version
       - run: ruff check .
       # The tests run the source tree, which has no compiled module of its own
@@ -77,6 +85,7 @@ jobs:
   nextflow:
     needs: wheel
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -114,6 +123,7 @@ jobs:
   methods:
     needs: wheel
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -145,13 +155,17 @@ jobs:
         if: always()
         with:
           name: comparison
-          path: ${{ runner.temp }}/methods/RESULTS.md
+          path: |
+            ${{ runner.temp }}/methods/RESULTS.md
+            **/nextflow.log
+          include-hidden-files: true
 
   # All steps next to MPRAsnakeflow. Its conda environments take half an hour, so this runs only when it is started by hand.
   snakeflow:
     if: github.event_name == 'workflow_dispatch'
     needs: wheel
     runs-on: ubuntu-24.04
+    timeout-minutes: 120
     defaults:
       run:
         shell: bash -el {0}
@@ -181,4 +195,7 @@ jobs:
         if: always()
         with:
           name: snakeflow
-          path: ${{ runner.temp }}/snakeflow/RESULTS.md
+          path: |
+            ${{ runner.temp }}/snakeflow/RESULTS.md
+            **/nextflow.log
+          include-hidden-files: true

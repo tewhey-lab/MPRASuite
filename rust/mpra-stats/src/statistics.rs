@@ -85,14 +85,25 @@ pub fn density_mode(values: &[f64]) -> Result<f64> {
 
     let weight = 1.0 / finite.len() as f64;
     let bin_width = (high - low) / (POINTS - 1) as f64;
+    if !(bin_width.is_finite() && bin_width > 0.0) {
+        return Ok(finite[0]);
+    }
     let mut bins = [0.0; POINTS];
     for x in &finite {
         let position = (x - low) / bin_width;
+        if position < 0.0 {
+            bins[0] += weight;
+            continue;
+        }
         let bin = position.floor();
         let fraction = position - bin;
         let bin = bin as usize;
-        bins[bin] += (1.0 - fraction) * weight;
-        bins[bin + 1] += fraction * weight;
+        if bin < POINTS - 1 {
+            bins[bin] += (1.0 - fraction) * weight;
+            bins[bin + 1] += fraction * weight;
+        } else if bin == POINTS - 1 {
+            bins[bin] += weight;
+        }
     }
 
     // R spaces the kernel by 2 (high - low) / 1023, not by the bin width
@@ -164,4 +175,21 @@ pub fn paired_t_test(a: &[f64], b: &[f64]) -> (f64, f64) {
     }
     let statistic = centre / error;
     (statistic, t_two_sided(statistic, n as u32 - 1))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn density_mode_handles_extreme_outlier_and_constant_values() {
+        let mut values = vec![0.0; 100];
+        values[99] = 1e20;
+        let mode = density_mode(&values).unwrap();
+        assert!(mode.is_finite());
+
+        let constant = vec![1.5; 10];
+        // 512-point grid puts 1.5 halfway between bins 255 and 256 (~0.005 off)
+        assert!((density_mode(&constant).unwrap() - 1.5).abs() < 0.01);
+    }
 }

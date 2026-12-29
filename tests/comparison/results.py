@@ -64,17 +64,17 @@ def write(summary: dict, outdir: Path) -> None:
                              f"{pair['slope_b_to_a']:.2f}", f"{pair['called_by_both']:,}", f"{pair['only_a']:,}", f"{pair['only_b']:,}"])  # fmt: skip
     header = ["cell type", "question", "FDR", "methods", "correlation", "ratio of effects", "called by both", "only by the first", "only by the second"]
     text.append(table(header, rows))
-    text.append("## How many emVars each method calls\n")
+    text.append("## emVars called per method\n")
     text.append("An emVar is a variant with a significant skew (FDR 10%, among the variants with an active allele) of which at least one allele is active (FDR "
-                f"{summary['fdr']['activity']:.0%}), both by the tests of the method itself. In brackets: how many of these the barcodes support. MPRAnalyze asks if an oligo "
+                f"{summary['fdr']['activity']:.0%}), both by the tests of the method itself. In parentheses: how many of these the barcodes support. MPRAnalyze asks if an oligo "
                 "is outside the spread of the negative controls, so that far fewer oligos count as active.\n")  # fmt: skip
     methods = list(next(iter(summary["emvars"].values())))
     rows = [[cell, *(f"{n['called']:,} ({n['supported']:,})" for n in found.values())] for cell, found in summary["emvars"].items()]
     text.append(table(["cell type", *methods], rows))
-    text.append("## How many of them would there be without any skew?\n")
+    text.append("## Null calls under shuffled barcodes\n")
     text.append("The barcodes of the two alleles of every variant were shuffled between them, which leaves activities, reads and outliers, but no skew. So many variants are then as "
                 "significant as the emVars above. These are false calls, and their number relative to that of the emVars is an upper limit for the share of false ones among them. In "
-                f"brackets: the same for the top of each list, as many as \"{SUPPORTED}\" has.\n")  # fmt: skip
+                f"parentheses: the same for the top of each list, as many as \"{SUPPORTED}\" has.\n")  # fmt: skip
     methods = list(next(iter(summary["without skew"].values())))
     rows = [[cell, *(f"{n['without skew']:,} of {n['called']:,}: {percent(share(n['without skew'], n['called']))} ({percent(share(n['in equal lists'], found[SUPPORTED]['called']))})"
                      for n in found.values())] for cell, found in summary["without skew"].items()]  # fmt: skip
@@ -89,7 +89,7 @@ def write(summary: dict, outdir: Path) -> None:
         text.append("## Do skews repeat in the other windows of the variant?\n")
         first = next(iter(windows.values()))
         methods = list(first["methods"])
-        text.append("Every window has barcodes of its own. Share of the calls with the same direction in the others; in brackets the same for the top of each list, "
+        text.append("Every window has barcodes of its own. Share of the calls with the same direction in the others; in parentheses the same for the top of each list, "
                     f"as many as \"{first['equal lists']['like']}\" has.\n")  # fmt: skip
         rows = []
         for cell, found in windows.items():
@@ -133,7 +133,7 @@ def directions(direction: dict) -> list[str]:
     """{cell type: {smallest PIP: {method: calls with the direction of the known effect}}} as a table"""
     text = ["## Do the skews have the direction of the known effect?\n",
             ("Of the emVars with a known effect, for example on the expression of a gene in a tissue: how many have a skew of the same direction? Wrong calls have it half of the time. "
-             "Not all right ones have it, because a variant can act differently in another cell. With 95% intervals; the number of variants is in brackets. *Equal lists*: the top of each "
+             "Not all right ones have it, because a variant can act differently in another cell. With 95% intervals; the number of variants is in parentheses. *Equal lists*: the top of each "
              f"list, as many as \"{SUPPORTED}\" has.\n")]  # fmt: skip
     methods = list(next(iter(next(iter(direction.values())).values())))
     rows = [[cell, f"≥ {level}", name, *(share_and_interval(found[method][name]) if name in found[method] else "–" for method in methods)]
@@ -152,16 +152,21 @@ ENOUGH = 100  # variants with a high PIP, for the figure
 
 
 def genetics_figure(enriched: dict, known: dict | None) -> Figure:
-    """What genetics says about the calls in all cell types together, for the highest PIP that enough variants have: enrichment at the same activity, also for calls that are all wrong,
-    and the direction of the skews."""
+    """Fine-mapping enrichment (activity-matched) and eQTL directional concordance across all cell types."""
+    from matplotlib.lines import Line2D
+
     level = max((level for level, found in enriched.items() if found["variants"]["high"] >= ENOUGH), key=float, default=min(enriched, key=float))
     found = enriched[level]["methods"]
     methods = list(found)
-    panels = [("How much more often called,\nat the same activity", {method: found[method]["matched"] for method in methods}, "ratio", 1)]
+    panels = [("High- vs. low-PIP fold enrichment\n(activity-matched)", {method: found[method]["matched"] for method in methods}, "ratio", 1)]
     if known and level in known:
-        panels += [(f"Skews with the direction of the known effect,\n{title}", {method: known[level][method].get(name) for method in [*methods, NOBODY]}, "same direction", 0.5)
-                   for name, title in (("as called", "as called"), ("equal lists", "in lists of equal length"))]  # fmt: skip
-    fig = Figure(figsize=(4.2 * len(panels) + 1, 4.8), layout="constrained")
+        matched_n = next((known[level][m].get("equal lists", {}).get("variants") for m in methods if known[level][m].get("equal lists")), None)
+        top_title = f"top-{matched_n:,} matched" if matched_n else "top-N matched"
+        panels += [
+            (f"eQTL directional concordance\n({title})", {method: known[level][method].get(name) for method in [*methods, NOBODY]}, "same direction", 0.5)
+            for name, title in (("as called", "all emVars"), ("equal lists", top_title))
+        ]
+    fig = Figure(figsize=(max(7.2, 4.4 * len(panels) + 1.4), 5.1), layout="constrained")
     axes = fig.subplots(1, len(panels), sharey=True, squeeze=False)[0]
     for ax in axes[2:]:
         ax.sharex(axes[1])
@@ -170,7 +175,7 @@ def genetics_figure(enriched: dict, known: dict | None) -> Figure:
             value, color = shown.get(method), COLORS.get(method, MUTED)
             wrong = found[method].get("without skew") if what == "ratio" else None
             if wrong and wrong["ratio"] is not None:
-                ax.plot(wrong["ratio"], place, "o", color="white", markersize=7, markeredgecolor=color, markeredgewidth=1.5)
+                ax.plot(wrong["ratio"], place + 0.22, "o", color="white", markersize=6.5, markeredgecolor=color, markeredgewidth=1.4)
             if not value or value[what] is None:
                 continue
             if value["95%"]:
@@ -180,27 +185,34 @@ def genetics_figure(enriched: dict, known: dict | None) -> Figure:
             ax.annotate(label, (value[what], place), xytext=(0, 7), textcoords="offset points", ha="center", fontsize=8, color=INK)
         ax.axvline(chance, color=INK, linewidth=1, dashes=(5, 3), zorder=0)
         ax.set_yticks(range(len(methods)), methods, fontsize=9, color=INK)
-        ax.set_ylim(len(methods) - 0.4, -0.7)
+        ax.set_ylim(len(methods) + 0.25, -0.8)
         ax.spines[["top", "right", "left"]].set_visible(False)
         ax.spines["bottom"].set_color("#c2c2c2")
-        ax.tick_params(length=0, axis="both")
-        ax.tick_params(axis="x", colors=MUTED, labelsize=8)
+        ax.tick_params(length=0, axis="y")
+        ax.tick_params(axis="x", length=3, colors=MUTED, labelsize=8)
         ax.set_axisbelow(True)
         ax.grid(axis="x", color=GRID, linewidth=0.6)
-        ax.set_title(title, loc="left", fontsize=10, color=INK)
+        ax.set_title(title, loc="left", fontsize=10, weight="bold", color=INK)
         if what == "ratio":
             ax.set_xscale("log")
             ax.xaxis.set_major_locator(FixedLocator([0.25, 0.5, 0.7, 1, 1.5, 2, 3, 5, 10]))
             ax.xaxis.set_minor_locator(NullLocator())
             ax.xaxis.set_major_formatter(lambda value, _: f"{value:g}")
-            ax.set_xlabel(f"PIP ≥ {level} against < {LOW_PIP}; open: barcodes shuffled, all calls wrong", fontsize=8.5, color=MUTED)
+            ax.set_xlabel(f"Fold enrichment (PIP ≥ {level} vs. < {LOW_PIP})", fontsize=8.5, color=MUTED)
+            ax.legend(
+                handles=[
+                    Line2D([], [], color=INK, marker="o", markersize=6, linewidth=1.8, label="Observed (95% CI)"),
+                    Line2D([], [], color="none", marker="o", markersize=6, markerfacecolor="white", markeredgecolor=INK, markeredgewidth=1.4, label="Shuffled barcodes (null)"),
+                ],
+                loc="lower right", frameon=True, facecolor="white", edgecolor="none", framealpha=0.85, fontsize=7.5, labelcolor=INK,
+            )
         else:
             ax.xaxis.set_major_formatter(lambda value, _: f"{100 * value:g}%")
-            ax.set_xlabel(f"of the emVars with a PIP ≥ {level}; 50% is chance", fontsize=8.5, color=MUTED)
+            ax.set_xlabel(f"Concordance among emVars (PIP ≥ {level}; dashed: 50% chance)", fontsize=8.5, color=MUTED)
             nobody = shown.get(NOBODY)
             if nobody and nobody[what] is not None:
                 ax.axvline(nobody[what], color=MUTED, linewidth=1)
-                ax.annotate(NOBODY, (nobody[what], len(methods) - 0.5), xytext=(4, 0), textcoords="offset points", fontsize=7.5, color=MUTED, va="center")
+                ax.annotate("Active, not called", (nobody[what], -0.68), xytext=(4, 0), textcoords="offset points", fontsize=7.5, color=MUTED, va="top")
     return fig
 
 
@@ -243,42 +255,54 @@ def share(part: int, whole: int) -> float | None:
 
 
 def emvar_figure(emvars: dict, shuffled: dict) -> Figure:
-    """Left {cell type: {method: {"called": number, "supported": number}}}, right the share of calls that are there without any skew, {cell type: {method: {"called":
-    number, "without skew": number}}}."""
+    """Left: emVars called per method (aligned across all rows shown on the right); right: null call rate under shuffled barcodes."""
     cells = list(emvars)
-    fig = Figure(figsize=(12, 0.21 * (len(next(iter(emvars.values()))) + 1) * len(cells) + 1.5), layout="constrained")
+    methods = list(next(iter(shuffled.values())))
+    fig = Figure(figsize=(12.2, 0.22 * (len(methods) + 1) * len(cells) + 1.5), layout="constrained")
     left, right = fig.subplots(1, 2, sharey=True)
     handles = {}
-    for ax, found in ((left, emvars), (right, shuffled)):
-        methods = list(next(iter(found.values())))
-        height = 0.84 / len(methods)
+    height = 0.84 / len(methods)
+    for ax, is_left in ((left, True), (right, False)):
         for i, method in enumerate(methods):
             color = np.array(to_rgb(COLORS.get(method, MUTED)))
             for place, cell in enumerate(cells):
-                n, y = found[cell][method], place + (i - (len(methods) - 1) / 2) * height
-                if ax is left:
-                    ax.barh(y, n["called"], height=0.9 * height, color=1 - 0.35 * (1 - color))
-                    length, text = n["called"], f"{n['called']:,} ({n['supported']:,})"
+                y = place + (i - (len(methods) - 1) / 2) * height
+                if is_left:
+                    if method in emvars[cell]:
+                        n = emvars[cell][method]
+                        ax.barh(y, n["called"], height=0.9 * height, color=1 - 0.35 * (1 - color))
+                        handles[method] = ax.barh(y, n["supported"], height=0.9 * height, color=color)
+                        length, text = n["called"], f"{n['called']:,} ({n['supported']:,})"
+                    elif method == SUPPORTED and V2 in emvars[cell]:
+                        count = emvars[cell][V2]["supported"]
+                        handles[method] = ax.barh(y, count, height=0.9 * height, color=color)
+                        length, text = count, f"{count:,}"
+                    elif method in shuffled[cell]:
+                        count = shuffled[cell][method]["called"]
+                        handles[method] = ax.barh(y, count, height=0.9 * height, color=color)
+                        length, text = count, f"{count:,}"
+                    else:
+                        continue
                 else:
+                    n = shuffled[cell][method]
                     false = share(n["without skew"], n["called"])
                     length, text = 100 * (false or 0), "–" if false is None else f"{false:.0%}"
-                handles[method] = ax.barh(y, n["supported"] if ax is left else length, height=0.9 * height, color=color)
+                    handles[method] = ax.barh(y, length, height=0.9 * height, color=color)
                 ax.annotate(text, (length, y), xytext=(3, 0), textcoords="offset points", va="center", fontsize=7.5, color=INK,
                             bbox={"facecolor": "white", "edgecolor": "none", "pad": 0.5})  # fmt: skip
-        ax.set_xlim(0, 1.17 * max(bar.get_width() for bar in ax.patches))
+        ax.set_xlim(0, 1.18 * max((bar.get_width() for bar in ax.patches), default=1))
         ax.spines[["top", "right"]].set_visible(False)
         ax.spines[["left", "bottom"]].set_color("#c2c2c2")
-        ax.tick_params(length=0, axis="both")
-        ax.tick_params(axis="x", colors=MUTED, labelsize=8)
+        ax.tick_params(length=0, axis="y")
+        ax.tick_params(axis="x", length=3, colors=MUTED, labelsize=8)
         ax.xaxis.set_major_formatter(lambda value, _: f"{value:,.0f}")
         ax.set_axisbelow(True)
         ax.grid(axis="x", color=GRID, linewidth=0.6)
     left.set_yticks(range(len(cells)), cells, fontsize=9.5, color=INK)
     left.set_ylim(len(cells) - 0.5, -0.5)
-    left.set_title("emVars called by each method", loc="left", fontsize=11, color=INK)
-    left.set_xlabel("skew at FDR 10% and at least one active allele; full color and in brackets: supported by the barcodes", fontsize=8, color=MUTED)
-    right.set_title("How many of them would be there without any skew", loc="left", fontsize=11, color=INK)
-    right.set_xlabel("% of the emVars; barcodes shuffled between the alleles. Upper limit for the share of false calls", fontsize=8, color=MUTED)
-    names = [method for method in methods if method in handles]  # the right panel has all of them
-    fig.legend([handles[method] for method in names], names, loc="outside lower center", ncols=3, fontsize=9, frameon=False, labelcolor=INK)
+    left.set_title("emVars called per method", loc="left", fontsize=11, weight="bold", color=INK)
+    left.set_xlabel("emVars (FDR ≤ 10%, ≥1 active allele); full fill & parentheses: barcode-supported", fontsize=8, color=MUTED)
+    right.set_title("Null calls under shuffled barcodes", loc="left", fontsize=11, weight="bold", color=INK)
+    right.set_xlabel("% of observed emVars called after shuffling barcodes (false-call upper bound)", fontsize=8, color=MUTED)
+    fig.legend([handles[method] for method in methods], methods, loc="outside lower center", ncols=3, fontsize=9, frameon=False, labelcolor=INK)
     return fig

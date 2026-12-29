@@ -461,10 +461,10 @@
                 },
                 "normalization_offsets": {
                     "type": "string",
-                    "pattern": "^[^=,]+=[^=,]+(,[^=,]+=[^=,]+)*$",
-                    "errorMessage": "must look like K562=0.8606,HepG2=0.8684",
+                    "pattern": "^[^=,]+=([0-9]+(\\.[0-9]+)?|\\.[0-9]+)([eE][+-]?[0-9]+)?(,[^=,]+=([0-9]+(\\.[0-9]+)?|\\.[0-9]+)([eE][+-]?[0-9]+)?)*$",
+                    "errorMessage": "must look like K562=0.8606,HepG2=0.8684 (positive numeric factors)",
                     "commands": { "model": "--normalization-offsets" },
-                    "description": "Normalisation factor of each cell type from an earlier run, used instead of computing it."
+                    "description": "Normalization factor of each cell type from an earlier run, used instead of computing it."
                 },
                 "plots": {
                     "type": "boolean",

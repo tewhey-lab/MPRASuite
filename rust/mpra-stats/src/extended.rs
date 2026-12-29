@@ -78,6 +78,9 @@ impl std::ops::Mul for Extended {
     type Output = Extended;
     fn mul(self, other: Extended) -> Extended {
         let product = self.hi * other.hi;
+        if !product.is_finite() {
+            return product.into();
+        }
         let error = self.hi.mul_add(other.hi, -product);
         let (cross, cross_error) = two_sum(self.hi * other.lo, self.lo * other.hi);
         let (middle, middle_error) = two_sum(error, cross);

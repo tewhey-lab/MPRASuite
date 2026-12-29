@@ -87,6 +87,14 @@ def is_active(activity: pd.DataFrame, correction: str, cutoff: float) -> pd.Seri
     return (activity["padj"] if correction == "BH" else p * p.notna().sum()) <= cutoff
 
 
+def is_holdout_supported(activity: pd.DataFrame, correction: str, cutoff: float) -> pd.Series:
+    """Oligos whose leave-one-barcode-out p-value reaches the activity cutoff under `correction`."""
+    p = activity.get("pvalue_holdout", pd.Series(np.nan, index=activity.index))
+    if correction == "BF":
+        return (p * p.notna().sum()) <= cutoff
+    return activity.get("padj_holdout", pd.Series(np.nan, index=activity.index)) <= cutoff
+
+
 def density_bandwidth(x: np.ndarray) -> float:
     """R's default bandwidth of a kernel density (bw.nrd0)."""
     quartiles = np.percentile(x, [25, 75])
@@ -101,24 +109,49 @@ def density_summit(x: np.ndarray) -> float:
     exactly. R's density() stretches 512 points over the range of the data instead, so that a single
     extreme fold change shifts the answer; here it only adds empty grid points.
     """
+    x = np.asarray(x, dtype=np.float64)
+    x = x[np.isfinite(x)]
     if len(x) < 2:
         raise ValueError(f"cannot locate the summit of the log2 fold changes of {len(x)} oligo(s)")
     bandwidth = density_bandwidth(x)
+    if not (np.isfinite(bandwidth) and bandwidth > 0):
+        return float(np.median(x))
     step = bandwidth / 8
-    bins = np.bincount(np.rint((x - x.min()) / step).astype(np.int64))
-    kernel = np.exp(-0.5 * (np.arange(-40, 41) / 8) ** 2)
-    start = x.min() + (np.argmax(np.convolve(bins, kernel)) - 40) * step
+    lo_val, hi_val = float(x.min()), float(x.max())
+    if hi_val == lo_val:
+        return lo_val
+    max_bins = 1_000_000
+    grid_x = x
+    if (hi_val - lo_val) / step > max_bins:
+        q01, q99 = np.percentile(x, [1, 99])
+        inliers = x[(x >= q01 - 4 * bandwidth) & (x <= q99 + 4 * bandwidth)]
+        if len(inliers) >= 2 and (inliers.max() - inliers.min()) / step <= max_bins:
+            lo_val, grid_x = float(inliers.min()), inliers
+        else:
+            candidates = np.unique(np.quantile(x, np.linspace(0, 1, 2048)))
+            start = float(candidates[np.argmax([np.exp(-0.5 * ((x - c) / bandwidth) ** 2).sum() for c in candidates])])
+            grid_x = None
+    if grid_x is not None:
+        bins = np.bincount(np.rint((grid_x - lo_val) / step).astype(np.int64))
+        kernel = np.exp(-0.5 * (np.arange(-40, 41) / 8) ** 2)
+        start = lo_val + (np.argmax(np.convolve(bins, kernel)) - 40) * step
 
     def slope(m: float) -> float:  # derivative of the density, up to a positive constant
         d = x - m
         return float(np.sum(d * np.exp(-0.5 * (d / bandwidth) ** 2)))
 
     low, high = start - step, start + step
-    while slope(low) <= 0:
+    for _ in range(1000):
+        if slope(low) > 0:
+            break
         low -= step
-    while slope(high) >= 0:
+    for _ in range(1000):
+        if slope(high) < 0:
+            break
         high += step
-    return brentq(slope, low, high, xtol=1e-13)
+    if not (slope(low) > 0 and slope(high) < 0):
+        return float(start)
+    return float(brentq(slope, low, high, xtol=1e-13))
 
 
 def normalize(
@@ -172,7 +205,7 @@ def normalize(
         if recorded and cell in recorded:
             offsets[cell] = float(recorded[cell])
         else:
-            use = ~np.isnan(result.lfc) & (negative if method == "ssn" else True)
+            use = np.isfinite(result.lfc) & (negative if method == "ssn" else True)
             if legacy:
                 # legacy: includes fits that did not converge, on a grid stretched by the most extreme one,
                 # and the fold change of 0 that stands for oligos without counts in both groups

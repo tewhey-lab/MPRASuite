@@ -1,0 +1,13 @@
+.git
+.nf-test
+.pytest_cache
+__pycache__
+*.pyc
+rust/target
+python/mprasuite/_native*.so
+work
+results
+tests
+legacy
+docs
+dist

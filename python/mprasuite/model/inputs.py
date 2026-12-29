@@ -140,12 +140,13 @@ def read_counts(paths: Sequence[str | Path], samples: Samples, keep_barcodes: bo
         rows = np.array([row_of[oligo] for oligo in oligos], dtype=np.int32)
         if parts:
             barcodes.append(Barcodes(table.columns.tolist(), [(rows[codes], values) for codes, values, _ in parts]))
-            keys.extend(key for *_, key in parts)
+            if split:
+                keys.extend(key for *_, key in parts)
     return Counts(
         names,
         matrix,
         np.array([detected[name][name] for name in samples.names]) if by_barcode else None,
-        [_join(barcodes, np.concatenate(keys))] if split and barcodes else barcodes,
+        [_join(barcodes, keys)] if split and barcodes else barcodes,
     )
 
 
@@ -155,17 +156,27 @@ def _complete(samples: Samples, headers: list[list[str]]) -> bool:
     return all(any(set(names) <= set(header) for header in headers) for names in needed)
 
 
-def _join(tables: list[Barcodes], keys: np.ndarray) -> Barcodes:
-    """One table from several. `keys` tells the barcodes apart; one that is missing from a table had no reads there."""
+def _join(tables: list[Barcodes], barcode_texts: list[np.ndarray]) -> Barcodes:
+    """One table from several, joined by exact (oligo row, barcode); missing rows had no reads there."""
     names = list(dict.fromkeys(name for table in tables for name in table.names))
+    all_rows = np.concatenate([row for table in tables for row, _ in table.parts])
+    encoded = [np.char.encode(np.asarray(chunk, dtype=str), "utf-8") for chunk in barcode_texts]
+    width = max((arr.dtype.itemsize for arr in encoded), default=1) or 1
+    keys = np.empty(len(all_rows), dtype=[("row", np.int32), ("bc", f"S{width}")])
+    keys["row"] = all_rows
+    start = 0
+    for arr in encoded:
+        keys["bc"][start : start + len(arr)] = arr
+        start += len(arr)
     unique, position = np.unique(keys, return_inverse=True)
-    rows, counts = np.empty(len(unique), dtype=np.int32), np.zeros((len(unique), len(names)), dtype=np.int32)
+    rows = unique["row"].copy()
+    counts = np.zeros((len(unique), len(names)), dtype=np.int32)
     start = 0
     for table in tables:
         columns = [names.index(name) for name in table.names]
         for row, values in table.parts:
             at = position[start : start + len(row)]
-            rows[at], counts[at[:, None], columns] = row, values
+            counts[at[:, None], columns] = values
             start += len(row)
     return Barcodes(names, [(rows, counts)])
 
@@ -202,7 +213,7 @@ def _read_table(path: str | Path, samples: Samples, keep_barcodes: bool, with_ke
             if keep_barcodes:
                 codes, oligos = pd.factorize(chunk[positions[0]])
                 rows = np.array([numbers.setdefault(oligo, len(numbers)) for oligo in oligos], dtype=np.int32)[codes]
-                key = _hash(oligos)[codes] ^ _hash(chunk[text[1]]) if with_keys else None
+                key = chunk[text[1]].to_numpy() if with_keys else None
                 barcodes.append((rows, values.to_numpy(dtype=np.int32), key))
                 few = rows < _SAMPLE
                 sample.append(pd.DataFrame({"oligo": rows[few], "barcode": chunk[text[1]][few].to_numpy()}))
@@ -291,7 +302,8 @@ def _merge_repeated_ids(path, table: pd.DataFrame, errors: bool) -> pd.DataFrame
     """An ID may be listed once per project; its projects are joined with commas."""
     if not table["ID"].duplicated().any():
         return table
-    joined = table.groupby("ID", sort=False)["project"].agg(",".join)
+    join_projects = ",".join if errors else (lambda s: ",".join(dict.fromkeys(s)))
+    joined = table.groupby("ID", sort=False)["project"].agg(join_projects)
     table["project"] = table["ID"].map(joined)
     table = table.drop_duplicates(ignore_index=True)
     conflicts = table.loc[table["ID"].duplicated(), "ID"].unique()

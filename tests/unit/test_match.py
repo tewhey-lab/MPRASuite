@@ -475,7 +475,7 @@ def test_cutting_by_position(library):
         result = CliRunner().invoke(main, [*map(str, command), "--id", "L"])
         assert result.exit_code == 0, result.output
     assert json.loads((out / "L.match_qc.json").read_text())["cut_by_position_fraction"] == round(4 / 24, 4)
-    assert "16.7% of the merged reads have no recognisable barcode linker" in (out / "L.report.html").read_text()
+    assert "16.7% of merged reads had no recognizable barcode linker" in (out / "L.report.html").read_text()
 
 
 def test_do_the_reads_of_a_barcode_agree(library):
@@ -716,5 +716,5 @@ def test_qc_and_report_of_a_poor_library(library):
     assert qc["chance_of_new_barcode"] == 0.8
     assert (out / "L.match_qc.pdf").stat().st_size > 0
     page = (out / "L.report.html").read_text()
-    assert "Please check" in page and "data:image/png;base64," in page and "Activity" not in page
+    assert "CHECK" in page and "data:image/png;base64," in page and "Activity" not in page
     assert CliRunner().invoke(main, ["report", "--inputs", str(library.folder), "--id", "X", "--outdir", "."]).exit_code

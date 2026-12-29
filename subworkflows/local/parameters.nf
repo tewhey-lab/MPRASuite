@@ -17,6 +17,8 @@ def checkParameters(given, command_line) {
     def values = definitions.collectEntries { name, definition ->
         // a parameter file can hold lists, for example `exclude: [HepG2, K562]`
         def value = given[name] instanceof List ? given[name].join(',') : given[name]?.toString()
+        if (value != null && !value.trim() && definition.default == null)
+            value = null
         def problem = value == null ? null : valueProblem(value, definition)
         if (!value?.trim() && definition.default != null)
             problem = 'is empty; leave it out to get the default'
@@ -51,6 +53,10 @@ def contradictions(values) {
         problems << '--paired false contradicts --glm_design paired; add --glm_design interaction or nested'
     if (values.paired == false && !values.glm_design && values.preset in presets_with_paired_design)
         problems << '--paired false contradicts the design of this preset, which is paired; add --glm_design interaction or nested'
+    if (values.normalization_offsets && values.method && !(values.method in ['ss', 'ssn']))
+        problems << "--normalization_offsets replaces the summit shift, which --method ${values.method} does not use"
+    if (values.min_oligo != null && values.max_oligo != null && values.min_oligo > values.max_oligo)
+        problems << "--min_oligo (${values.min_oligo}) must not exceed --max_oligo (${values.max_oligo})"
     return problems
 }
 
@@ -106,7 +112,7 @@ def valueProblem(text, definition) {
         return "must be a number, not '${text}'"
     if (allowed && !(text in allowed*.toString()))
         return "must be one of ${allowed.join(', ')}; not '${text}'"
-    if (definition.pattern && !(text =~ definition.pattern).find())
+    if (definition.pattern && !(text ==~ definition.pattern))
         return "${definition.errorMessage}, not '${text}'"
     if (definition.minimum != null && text.toBigDecimal() < definition.minimum)
         return "must be at least ${definition.minimum}, not ${text}"

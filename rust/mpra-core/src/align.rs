@@ -13,7 +13,7 @@ use std::ffi::{c_char, c_int, c_void, CString};
 use std::io::BufRead;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, AtomicU8, Ordering as Atomic};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Once};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Tag {
@@ -93,17 +93,25 @@ impl std::fmt::Display for Thousandths {
 }
 
 /// `a / b` in double precision, rounded to thousandths as C's `%.3f` rounds it (exactly, ties to even).
+/// Saturates at `u16::MAX` (65.535) for ratios >= 65.535 or when `b == 0`.
 pub fn thousandths(a: u32, b: u32) -> u16 {
-    let x = f64::from(a) / f64::from(b);
-    if x == 0.0 {
+    if a == 0 {
         return 0;
+    }
+    if b == 0 {
+        return u16::MAX;
+    }
+    let x = f64::from(a) / f64::from(b);
+    if x >= f64::from(u16::MAX) / 1000.0 {
+        return u16::MAX;
     }
     let bits = x.to_bits();
     let exponent = ((bits >> 52) & 0x7ff) as i32 - 1075;
     let scaled = u128::from((bits & ((1 << 52) - 1)) | (1 << 52)) * 1000;
-    let shift = -exponent as u32; // x < 2^53 always holds here
+    let shift = -exponent as u32; // x < 65.535 so shift is in 46..=84
     let (floor, rest, half) = (scaled >> shift, scaled & ((1 << shift) - 1), 1u128 << (shift - 1));
-    (floor + u128::from(rest > half || (rest == half && floor & 1 == 1))) as u16
+    let rounded = floor + u128::from(rest > half || (rest == half && floor & 1 == 1));
+    rounded.min(u128::from(u16::MAX)) as u16
 }
 
 /// The option `x`, a fraction, in thousandths. Errors are compared after rounding to three decimals, as printed.
@@ -239,6 +247,7 @@ extern "C" {
         best_n: c_int, least_score: c_int, hits: *mut Hit, max_hits: c_int, cigar: *mut u32, max_cigar: c_int,
         name_dependent: *mut c_int, n_tied: *mut c_int, ties: *mut Tie, max_ties: c_int, n_ties: *mut c_int,
     ) -> c_int;
+    fn mpra_mm2_init();
     fn mpra_mm2_name_hash(opt: *const c_void, qname: *const c_char, qlen: c_int) -> u32;
     fn mpra_mm2_rank(tie: *const Tie, name_hash: u32) -> u32;
     fn mm_idx_destroy(index: *mut c_void);
@@ -415,11 +424,17 @@ impl Reference {
         let seqs = chosen().map(|o| text(&o.seq)).collect::<Result<Vec<_>>>()?;
         let names = chosen().map(|o| text(o.name.as_bytes())).collect::<Result<Vec<_>>>()?;
         let (sp, np): (Vec<_>, Vec<_>) = seqs.iter().zip(&names).map(|(s, n)| (s.as_ptr(), n.as_ptr())).unzip();
+        static MM2_INIT: Once = Once::new();
+        MM2_INIT.call_once(|| unsafe { mpra_mm2_init() });
         let index = unsafe { mpra_mm2_index(indexed.len() as c_int, sp.as_ptr(), np.as_ptr()) };
         if index.is_null() {
             bail!("minimap2 could not index the reference");
         }
         let options = unsafe { mpra_mm2_mapopt_new(index, least_occ) };
+        if options.is_null() {
+            unsafe { mm_idx_destroy(index) };
+            bail!("minimap2 could not allocate mapping options");
+        }
         let mut exact = HashMap::with_capacity_and_hasher(oligos.len(), hasher.clone());
         let mut duplicated = vec![false; oligos.len()];
         for (i, o) in oligos.iter().enumerate() {
@@ -447,7 +462,7 @@ impl Reference {
             exact,
             cache,
             hasher,
-            cache_limit: cache_limit / CACHE_SHARDS,
+            cache_limit: if cache_limit == 0 { 0 } else { cache_limit.div_ceil(CACHE_SHARDS) },
             counters: Counters::default(),
         })
     }
@@ -845,9 +860,14 @@ impl Reference {
         let Some(hash) = (1..1000).find(|&h| ranks_first(&ties, oligo, h) != was_first) else {
             return Cached::NameDependent;
         };
-        self.map(w, seq, hash, 0, 0);
-        let (_, swapped) = self.describe(w.hits[0], &w.cigar, seq);
-        let swapped = swapped.expect("the same imperfect alignment");
+        let m = self.map(w, seq, hash, 0, 0);
+        if m.name_dependent || m.n != 1 {
+            return Cached::NameDependent;
+        }
+        let (swapped_oligo, swapped) = self.describe(w.hits[0], &w.cigar, seq);
+        let Some(swapped) = swapped.filter(|_| swapped_oligo == oligo) else {
+            return Cached::NameDependent;
+        };
         if swapped == seen {
             return Cached::Placed((oligo, Some(seen)));
         }
@@ -1041,5 +1061,14 @@ mod tests {
                 assert_eq!(Thousandths(thousandths(a, b)).to_string(), c, "{a}/{b}");
             }
         }
+    }
+
+    #[test]
+    fn thousandths_saturates_large_ratios_and_zero_denominator() {
+        assert_eq!(thousandths(0, 0), 0);
+        assert_eq!(thousandths(1, 0), u16::MAX);
+        assert_eq!(thousandths(65_550, 1000), u16::MAX);
+        assert_eq!(thousandths(1_000_000, 1), u16::MAX);
+        assert_eq!(thousandths(65_534, 1000), 65_534);
     }
 }

@@ -100,6 +100,9 @@ pub struct Scratch {
 }
 
 pub fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
+    if needle.is_empty() {
+        return None;
+    }
     hay.windows(needle.len()).position(|w| w == needle)
 }
 
@@ -251,10 +254,13 @@ impl ExtractParams {
     /// The linker, if it starts here. The oligo starts where it ends; look for its last bases around the expected place.
     pub fn linker_from(&self, read: &[u8], start: usize) -> Span {
         let n = self.oligo_link.len();
-        let lead = n + 4;
-        let missing = if self.reproduce_errors { 0 } else { lead - n };
-        let from = start + self.barcode_link_size - lead;
-        let near = window(read, from, n + 8);
+        if n == 0 {
+            return Span { start, end: start + self.barcode_link_size, errors: 0 };
+        }
+        let expected_start = (start + self.barcode_link_size).saturating_sub(n);
+        let from = expected_start.saturating_sub(4);
+        let missing = if self.reproduce_errors { 0 } else { expected_start - from };
+        let near = window(read, from, (expected_start - from) + n + 4);
         let shift = if self.legacy {
             find(near, &self.oligo_link).or_else(|| {
                 // tolerate errors inside the linker as long as its first and last base are right
@@ -272,11 +278,15 @@ impl ExtractParams {
     /// Where the oligo ends, and whether that is known from the end linker, which closes the read. Like the linker, it is recognised by all
     /// of its bases or by the first ones.
     fn oligo_end(&self, read: &[u8], scratch: &mut Scratch) -> (usize, bool) {
+        if self.end_link_size == 0 {
+            return (read.len(), false);
+        }
         if let Some(end) = self.align_end_linker(read, scratch) {
             return (end, true);
         }
         let tail = self.end_link_size + 2;
-        let shift = read.len().checked_sub(tail).and_then(|s| find(window(read, s, 8), &self.end_oligo_link));
+        let span = self.end_oligo_link.len() + 4;
+        let shift = read.len().checked_sub(tail).and_then(|s| find(window(read, s, span), &self.end_oligo_link));
         ((read.len() + shift.unwrap_or(2)).saturating_sub(tail), shift.is_some())
     }
 
@@ -284,10 +294,12 @@ impl ExtractParams {
         if self.end_linker.is_empty() {
             return None;
         }
-        let expected = read.len().saturating_sub(self.end_linker.len());
-        let (there, most) = (&read[expected..], most_errors(&self.end_linker));
-        if there.starts_with(&self.end_oligo_link) && differences(there, &self.end_linker) <= most {
-            return Some(expected);
+        let most = most_errors(&self.end_linker);
+        if let Some(expected) = read.len().checked_sub(self.end_linker.len()) {
+            let there = &read[expected..];
+            if there.starts_with(&self.end_oligo_link) && differences(there, &self.end_linker) <= most {
+                return Some(expected);
+            }
         }
         // both backwards, from the end of the read
         let Scratch { column, tail } = scratch;
@@ -337,7 +349,9 @@ impl ExtractParams {
             return Err(Reject::ShortBarcode);
         }
         let (oligo_end, end_linker) = self.oligo_end(read, scratch);
-        let length = oligo_end.saturating_sub(linker.end);
+        let Some(length) = oligo_end.checked_sub(linker.end) else {
+            return Err(Reject::OligoLength);
+        };
         if length < self.min_oligo || length > self.max_oligo {
             return Err(Reject::OligoLength);
         }
@@ -788,5 +802,27 @@ mod tests {
         }
         // short barcodes may lack two bases, like all others
         assert!(rejected(&with(5, 0, LINK), 2, LINK) && !rejected(&with(5, 0, LINK), 3, LINK));
+    }
+
+    #[test]
+    fn edge_cases_do_not_underflow_or_trim() {
+        let mut p = params(Parts);
+        p.end_link_size = 0;
+        p.end_linker.clear();
+        let mut scratch = Scratch::default();
+        let read = b"ACGTACGT";
+        assert_eq!(p.oligo_end(read, &mut scratch), (read.len(), false));
+
+        // short linker with barcode_link_size < oligo_link.len() + 4
+        let mut short_link = params(Parts);
+        short_link.barcode_link = b"TC".to_vec();
+        short_link.oligo_link = b"AGTG".to_vec();
+        short_link.barcode_link_size = 6;
+        let span = short_link.linker_from(b"TCAGTGACGT", 0);
+        assert_eq!(span.end, 6);
+
+        // read shorter than end_linker does not falsely match on fast path
+        let whole = params(Whole);
+        assert_eq!(whole.align_end_linker(b"CGTC", &mut scratch), None);
     }
 }

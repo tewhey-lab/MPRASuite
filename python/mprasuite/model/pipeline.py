@@ -15,7 +15,7 @@ import pandas as pd
 import scipy
 
 from .. import __version__, rcompat
-from .activity import Normalization, fit_activity, is_active, measured, normalize
+from .activity import Normalization, fit_activity, is_active, is_holdout_supported, measured, normalize
 from .errors import adjusted_score, hold_out
 from .inputs import (
     ACTIVITY_COLUMNS,
@@ -161,7 +161,7 @@ def run_model(
                 warn(f"{cell}: the counts are not given by barcode, so it is not known how much the results depend on single barcodes. "
                      "The columns that end in _holdout are empty")  # fmt: skip
             elif (single := (holdout.df == 0)[measured(data.counts.matrix, samples, cell)].mean()) > 0.5:
-                warn(f"{cell}: {single:.0%} of the oligos have a single barcode. Whether their results depend on it cannot be told")
+                warn(f"{cell}: {single:.0%} of the oligos have a single effective barcode (df = 0); holdout support cannot be evaluated for them")
         activity, cell_unstable = fit_activity(
             data.counts.matrix, normalized, samples, norm.size_factors, cell, holdout=holdout,
             legacy=legacy, errors=errors, threads=threads, warn=lambda m, cell=cell: warn(f"{cell}, activity: {m}"),
@@ -179,7 +179,8 @@ def run_model(
         active = is_active(table, options["correction"], options["cutoff"])
         cells[cell] = {"oligos_tested": int(table["pvalue"].notna().sum()), "oligos_active": int(active.sum())}
         if not legacy and table["padj_holdout"].notna().any():
-            cells[cell]["active_supported_by_barcodes"] = int((active & (table["padj_holdout"] <= options["cutoff"])).sum())
+            supported = active & is_holdout_supported(table, options["correction"], options["cutoff"])
+            cells[cell]["active_supported_by_barcodes"] = int(supported.sum())
         limits = {"correction": options["correction"], "cutoff": options["cutoff"]}
         skew, unstable_variants = None, set()
         if allelic:
@@ -243,7 +244,7 @@ def run_model(
         "unstable_oligos": unstable,
     }  # fmt: skip
     with rcompat.complete_file(out / f"{library}.model.json") as partial:
-        partial.write_text(json.dumps(summary, indent=1) + "\n")
+        partial.write_text(json.dumps(summary, indent=2, allow_nan=False) + "\n")
     return summary
 
 
@@ -344,6 +345,9 @@ def legacy_bed_table(activity: pd.DataFrame) -> pd.DataFrame:
     )  # fmt: skip
 
 
+_MISSING_BED = {"", "-", "NA", "nan", "NaN", "None", "<NA>"}
+
+
 def bed_table(activity: pd.DataFrame, scores: pd.DataFrame) -> pd.DataFrame:
     """Activity in BED format, by position. Shows the oligos if their start and stop are among the attributes,
     otherwise the variants. Oligos without a position are left out."""
@@ -351,16 +355,22 @@ def bed_table(activity: pd.DataFrame, scores: pd.DataFrame) -> pd.DataFrame:
         start, stop = (pd.to_numeric(activity[c], errors="coerce") for c in ("start", "stop"))
     else:
         start = pd.to_numeric(activity["pos"], errors="coerce") - 1  # BED counts from 0
-        allele = activity["ref_allele"].astype(str)
-        stop = start + allele.str.len().where(~allele.isin(["NA", "nan", "-", ""]), 1)
-    strand = activity["strand"].replace({"fwd": "+", "rev": "-"}).fillna(".")
-    chromosome = activity["chr"].astype(str)
-    chromosome = chromosome.where(chromosome.str.startswith("chr"), "chr" + chromosome)
+        raw_allele = activity["ref_allele"]
+        allele = raw_allele.fillna("").astype(str).str.strip()
+        length = allele.str.len().where(~raw_allele.isna() & ~allele.isin(_MISSING_BED), 1)
+        stop = start + length
+    raw_strand = activity["strand"]
+    strand = raw_strand.replace({"fwd": "+", "rev": "-"}).fillna(".").astype(str).str.strip()
+    strand = strand.where(~raw_strand.isna() & ~strand.isin(_MISSING_BED - {"-"}), ".")
+    raw_chr = activity["chr"]
+    chr_text = raw_chr.fillna("").astype(str).str.strip()
+    valid_chr = ~raw_chr.isna() & ~chr_text.isin(_MISSING_BED)
+    chromosome = chr_text.where(chr_text.str.startswith("chr"), "chr" + chr_text)
     table = pd.DataFrame(
         {"#chr": chromosome, "start": start, "stop": stop, "id": activity["ID"], "score": ".", "strand": strand,
          **_bed_values(activity), **scores, "lfc-se": activity["lfcSE"], "project": activity["project"]}
     )  # fmt: skip
-    known = start.notna() & stop.notna() & ~chromosome.isin(["chrNA", "chrnan", "chr"])
+    known = valid_chr & start.notna() & stop.notna() & (start >= 0) & (stop >= start)
     table = table[known].astype({"start": np.int64, "stop": np.int64})
     return table.sort_values(["#chr", "start", "stop"], kind="stable")
 

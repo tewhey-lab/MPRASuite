@@ -503,7 +503,7 @@ def test_single_barcodes(tmp_path, attributes, barcode_table):
     files, summary = model_of_tables(tmp_path, attributes, single=barcode_table.drop_duplicates("Oligo"))
     table = files["LIB_K562_20000101.out"]
     assert table["pvalue"].notna().sum() > 50 and table["pvalue_holdout"].isna().all()
-    message = "K562: 100% of the oligos have a single barcode. Whether their results depend on it cannot be told"
+    message = "K562: 100% of the oligos have a single effective barcode (df = 0); holdout support cannot be evaluated for them"
     assert any(w.startswith(message) for w in summary["warnings"]), summary["warnings"]
     assert "active_supported_by_barcodes" not in summary["cell_types"]["K562"] and "supported_by_barcodes" not in summary["cell_types"]["K562"]["glm"]
 

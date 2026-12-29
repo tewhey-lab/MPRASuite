@@ -66,7 +66,10 @@ class _NotSorted(Exception):
 def open_binary(path):
     """Open a plain or gzipped file, recognised by content."""
     file = open(path, "rb")  # noqa: SIM115
-    return gzip.open(file) if file.peek(2)[:2] == b"\x1f\x8b" else file
+    if file.peek(2)[:2] == b"\x1f\x8b":
+        file.close()
+        return gzip.open(path, "rb")
+    return file
 
 
 # --- dictionaries and count tables: a merge of two files sorted by their first column ---------------
@@ -143,8 +146,9 @@ class _KeyedFile:
                 yield line
 
     def _is_empty(self, line: bytes) -> bool:
-        fields = self.split(line) if self.columns is None else line.rstrip(b"\n").split(b"\t")
-        return all(fields[i] == b"0" for i in self.count_columns)
+        fields = line.rstrip(b"\n").split(b"\t")
+        cols = self.count_columns if self.columns is None else [i for i in self.columns if i in self.count_columns]
+        return all(fields[i] == b"0" for i in cols)
 
     def is_sorted(self) -> bool:
         try:
@@ -487,7 +491,7 @@ def _compare_tables(kind, expected, actual, *, rtol, unstable, unstable_rtol, at
             target["numbers"].append(entry)
             if n := entry["beyond_tolerance"]:
                 differences.append(f"{column}{where}: {n} of {entry['compared']} values differ by more than {tolerance:g}, "
-                                   f"at most by {entry['max_relative_difference']:.2g}: {_list(entry['examples'], n)}")
+                                   f"at most by {entry['max_relative_difference']:.2g}: {_list(entry['examples'][:min(n, examples)], n)}")
             if n := entry["missing_in_one"]:
                 differences.append(f"{column}{where}: {n} values are missing or not finite in one file only: "
                                    f"{_list(entry['examples'][-min(n, examples):], n)}")
@@ -515,10 +519,15 @@ def _unstable_rows(kind, keys, columns, unstable, attributes) -> list[bool]:
         # a variant row is named after the reference oligo; find the rows of unstable alternate oligos
         header, rows = read_table(attributes)
         try:
-            at = [header.index(name) for name in ("ID", "SNP", "window", "strand", "haplotype")]
+            required = [header.index(name) for name in ("ID", "SNP", "window", "strand")]
         except ValueError as error:
             raise CompareError(f"{attributes}: {error} (columns: {', '.join(header)})") from error
-        variants = {"_".join(row[i] for i in at[1:]) for row in rows if row[at[0]] in unstable}
+        hap = header.index("haplotype") if "haplotype" in header else (header.index("Haplotype") if "Haplotype" in header else None)
+        variants = {
+            "_".join([*(row[i] for i in required[1:]), row[hap] if hap is not None else "NA"])
+            for row in rows
+            if row[required[0]] in unstable
+        }
         return [key in unstable or comb in variants for key, comb in zip(keys, columns.get("comb", keys))]
     return [key in unstable for key in keys]
 
@@ -593,7 +602,7 @@ def compare(kind, expected, actual, json_path, **options):
             traceback.print_exc()
         report = {"kind": kind, "expected": str(expected), "actual": str(actual), "reproduces": False, "error": str(error)}
     if json_path:
-        json_path.write_text(json.dumps(report, indent=2) + "\n")
+        json_path.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
     if "error" in report:
         click.echo(f"error: {report['error']}", err=True)
         sys.exit(2)

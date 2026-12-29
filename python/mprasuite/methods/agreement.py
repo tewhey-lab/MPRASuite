@@ -38,12 +38,14 @@ SKEW = Kind("skew", "with skew", "Log2Skew")
 def read_own(results: Path, library: str, cell: str, date: str, glm_suffix: str) -> dict[str, pd.DataFrame]:
     """Estimate, error and p-value of MPRAmodel, by ID, and error, p-value and FDR of the hold-out, which the old method does not have."""
     activity = read_table(results / f"{library}_{cell}_{date}.out").set_index("ID")
+    activity = activity.loc[~activity.index.duplicated(keep="first")]
     tables = {"activity": pd.DataFrame({
         "estimate": activity["log2FoldChange"], "se": activity["lfcSE"], "pvalue": activity["pvalue"], "se_holdout": activity.get("lfcSE_holdout", np.nan),
         "pvalue_holdout": activity.get("pvalue_holdout", np.nan), "fdr_holdout": activity.get("padj_holdout", np.nan)})}  # fmt: skip
     skew = results / f"{library}_{cell}_{glm_suffix}_{date}.out"
     if skew.is_file():
         table = read_table(skew).set_index("ID")
+        table = table.loc[~table.index.duplicated(keep="first")]
         tables["skew"] = pd.DataFrame({
             "estimate": table["Log2Skew"], "se": table["Skew_SE"], "pvalue": 10 ** -table["Skew_logP"], "se_holdout": table.get("Skew_SE_holdout", np.nan),
             "pvalue_holdout": 10 ** -table.get("Skew_logP_holdout", np.nan), "fdr_holdout": 10 ** -table.get("Skew_logFDR_holdout", np.nan)})  # fmt: skip
@@ -55,14 +57,16 @@ def read_other(folder: Path, library: str, cell: str, method: str, kind: Kind) -
     if not path.is_file():
         return None
     table = read_table(path).set_index("ID")
+    table = table.loc[~table.index.duplicated(keep="first")]
     return pd.DataFrame({"estimate": table[kind.estimate], "se": table.get("se", np.nan), "pvalue": table["pvalue"]})
 
 
-def _fdr(p: pd.Series, tests: pd.Series) -> pd.Series:
-    """FDR of Benjamini and Hochberg over all tests that have a p-value. A test counts once, however many names it has."""
+def _fdr(p: pd.Series, tests: pd.Series, correction: str = "BH") -> pd.Series:
+    """Adjusted p-values over all tests that have a p-value. A test counts once, however many names it has."""
     p, first = p.reindex(tests.index).to_numpy(dtype=float), ~tests.duplicated().to_numpy()
     fdr, once = np.full(len(p), np.nan), first & np.isfinite(p)
-    fdr[once] = deseq.p_adjust(p[once], method="BH")
+    method = "bonferroni" if correction == "BF" else "BH"
+    fdr[once] = deseq.p_adjust(p[once], method=method)
     return pd.Series(fdr, tests.index).groupby(tests).transform("max")
 
 
@@ -96,28 +100,36 @@ def agreement(table: pd.DataFrame, tests: pd.Series, level: float) -> dict:
         in_a, in_b = called[a][known], called[b][known]
         both = in_a & in_b
         number = lambda mask, comparable=tested[a] > 0 and tested[b] > 0: int(mask.sum()) if comparable else None
+        sx, sy = (float(np.std(x)), float(np.std(y))) if len(x) > 2 else (0.0, 0.0)
+        r = float(np.corrcoef(x, y)[0, 1]) if sx > 0 and sy > 0 else np.nan
         pairs.append({
             "a": a, "b": b, "compared": int(known.sum()),
-            "pearson_r": _rounded(np.corrcoef(x, y)[0, 1]) if len(x) > 2 else None,
+            "pearson_r": _rounded(r) if np.isfinite(r) else None,
             # of the line through the middle of both, not of b on a: neither of them is the truth
-            "slope_b_to_a": _rounded(np.std(y) / np.std(x)) if len(x) > 2 and np.std(x) else None,
+            "slope_b_to_a": _rounded(sy / sx) if sx > 0 and np.isfinite(sy / sx) else None,
             "called_by_both": number(both), "only_a": number(in_a & ~in_b), "only_b": number(in_b & ~in_a),
             "called_by_both_in_opposite_directions": number(both & (np.sign(x) != np.sign(y))),
         })  # fmt: skip
     return {"tested": tested, "called": {m: int(called[m].sum()) if tested[m] else None for m in methods}, "pairs": pairs}
 
 
-def fdr_of_active(pvalues: Mapping[str, Mapping[str, pd.Series]], tests: Mapping[str, pd.Series], alleles: pd.DataFrame, level: float) -> pd.DataFrame:
+def fdr_of_active(
+    pvalues: Mapping[str, Mapping[str, pd.Series]],
+    tests: Mapping[str, pd.Series],
+    alleles: pd.DataFrame,
+    level: float,
+    correction: str = "BH",
+) -> pd.DataFrame:
     """The FDR of the skew among the variants with an active allele, by variant and method; NaN for the others. As the column Skew_logFDR_act of the model.
 
-    Both by the p-values of the method itself: {method: {"activity": by oligo, "skew": by variant}}. An oligo is active up to an FDR of `level`. `alleles` has
-    the oligos `ref` and `alt` of each variant, with the names of `tests["activity"]`. Methods without p-values for one of the two are left out."""
+    Both by the p-values of the method itself: {method: {"activity": by oligo, "skew": by variant}}. An oligo is active up to an adjusted p-value of `level`
+    under `correction`. `alleles` has the oligos `ref` and `alt` of each variant, with the names of `tests["activity"]`. Methods without p-values for one of the two are left out."""
     out, variants = {}, tests["skew"].index
     ref, alt = (alleles[allele].reindex(variants) for allele in ("ref", "alt"))
     for method, p in pvalues.items():
         if {"activity", "skew"} - p.keys() or not all(values.notna().any() for values in p.values()):
             continue
-        active = (_fdr(p["activity"], tests["activity"]) <= level).groupby(tests["activity"]).any()
+        active = (_fdr(p["activity"], tests["activity"], correction) <= level).groupby(tests["activity"]).any()
         either = np.logical_or(*(active.reindex(allele, fill_value=False).to_numpy() for allele in (ref, alt)))
         out[method] = _fdr(p["skew"].reindex(variants).where(either), tests["skew"])
     return pd.DataFrame(out, index=variants)
@@ -179,14 +191,21 @@ def plot(tables: Mapping[tuple[str, str], pd.DataFrame], level: Mapping[str, flo
         axes = axes[:, 1:]
     if not columns:
         axes[0, 0].set_title("No result of another method to compare with", loc="left", fontsize=9, color=INK)
+        for ax in axes.flat[1:]:
+            ax.set_visible(False)
     for row, cell in zip(axes, cells):
         for ax, (kind, method) in zip(row, columns):
             table = panels.get((cell, kind.name, method))
             if table is None:
                 ax.set_visible(False)
                 continue
-            x, y = table[f"{OWN}_log2"].to_numpy(), table[f"{method}_log2"].to_numpy()
-            own, other = (table[f"{m}_FDR"].to_numpy() <= level[kind.name] for m in (OWN, method))
+            x, y = table[f"{OWN}_log2"].to_numpy(dtype=float), table[f"{method}_log2"].to_numpy(dtype=float)
+            finite = np.isfinite(x) & np.isfinite(y)
+            if not finite.any():
+                ax.set_visible(False)
+                continue
+            x, y = x[finite], y[finite]
+            own, other = (table[f"{m}_FDR"].to_numpy(dtype=float)[finite] <= level[kind.name] for m in (OWN, method))
             limits = np.quantile(np.concatenate([x, y]), [0.0005, 0.9995]) + (-0.3, 0.3)
             verdict = np.select([own & other, own, other], [1, 2, 3], 0)
             # those that nobody calls first, the others in random order, so that no color hides another
@@ -196,41 +215,49 @@ def plot(tables: Mapping[tuple[str, str], pd.DataFrame], level: Mapping[str, flo
                        for i, (label, color) in enumerate(zip(("neither", "both", f"only {OWN}", f"only {method}"), colors))]  # fmt: skip
             ax.axline((0, 0), slope=1, color=MUTED, linewidth=1, dashes=(6, 4))
             ax.set(xlim=limits, ylim=limits)
-            r = np.corrcoef(x, y)[0, 1] if len(x) > 2 else np.nan
-            ax.set_title(f"{cell}, {kind.name}: r = {r:.3f}", loc="left", fontsize=9, color=INK)
-            _labels(ax, OWN, method)
+            r = float(np.corrcoef(x, y)[0, 1]) if len(x) > 2 and np.std(x) > 0 and np.std(y) > 0 else np.nan
+            unit = "activity (log2FC)" if kind is ACTIVITY else "allelic skew (log2)"
+            r_text = f"r = {r:.3f}" if np.isfinite(r) else "r = N/A"
+            ax.set_title(f"{cell}, {kind.name}: {r_text}", loc="left", fontsize=9, weight="bold", color=INK)
+            _labels(ax, f"{OWN} {unit}", f"{method} {unit}")
             if table[f"{method}_FDR"].isna().all():
-                ax.set_title(f"{cell}, {kind.name}: r = {r:.3f}, no p-values from {method}", loc="left", fontsize=9, color=INK)
+                ax.set_title(f"{cell}, {kind.name}: {r_text} (no p-values from {method})", loc="left", fontsize=9, weight="bold", color=INK)
                 continue
+            legend_title = (
+                f"Active, FDR ≤ {level[kind.name]:.0%}" if kind is ACTIVITY
+                else f"All-variant skew, FDR ≤ {level[kind.name]:.0%}"
+            )
             ax.legend(handles=handles, loc="upper left", fontsize=7, frameon=False, labelcolor=INK, handletextpad=0.1, borderaxespad=0.1,
-                      title=f"{kind.question}, FDR {level[kind.name]:.0%}", title_fontsize=7, alignment="left")  # fmt: skip
+                      title=legend_title, title_fontsize=7, alignment="left")  # fmt: skip
     return figure
 
 
 def _emvar_bars(ax, cell: str, counts: Mapping[str, dict]) -> None:
-    """How many emVars each method calls, and how many of these the barcodes support. In grey, because the colors of the other panels stand for verdicts."""
+    """How many emVars each method calls, and how many of these the barcodes support."""
     from ..model.plots import GREY, INK, MUTED
 
     if not counts:
         ax.set_visible(False)
         return
-    ax.set_title(f"{cell}, number of emVars", loc="left", fontsize=9, color=INK)
+    ax.set_title(f"{cell}: emVars", loc="left", fontsize=9, weight="bold", color=INK)
     known = any(n["supported"] is not None for n in counts.values())
     for place, n in enumerate(counts.values()):
-        ax.barh(place, n["called"], height=0.45, color="#d0d0d0" if known else GREY, label=None if place else "others")
+        ax.barh(place, n["called"], height=0.45, color="#d0d0d0" if known else GREY, label=None if place else "Replicate-only")
         if known:
-            ax.barh(place, n["supported"], height=0.45, color=MUTED, label=None if place else "supported by the barcodes")
+            ax.barh(place, n["supported"], height=0.45, color=MUTED, label=None if place else "Barcode-supported")
         ax.annotate(f"{n['called']:,}" + (f" ({n['supported']:,})" if known else ""), (n["called"], place), xytext=(3, 0), textcoords="offset points",
                     va="center", fontsize=7, color=INK)  # fmt: skip
     ax.set_yticks(range(len(counts)), counts, fontsize=8, color=INK)
-    ax.set(ylim=(len(counts) - 0.2, -0.5), xlim=(0, 1.5 * max(1, *(n["called"] for n in counts.values()))))
-    ax.grid(False)
-    ax.spines[["top", "right", "bottom"]].set_visible(False)
-    ax.tick_params(length=0, axis="both")
-    ax.set_xticks([])
+    ax.set(ylim=(len(counts) - 0.1, -0.5), xlim=(0, 1.5 * max(1, *(n["called"] for n in counts.values()))))
+    ax.grid(axis="x", color="#e7e7e7", linewidth=0.6)
+    ax.grid(axis="y", visible=False)
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.tick_params(axis="y", length=0)
+    ax.tick_params(axis="x", length=3, colors=MUTED, labelsize=7.5)
+    ax.set_xlabel("emVars (FDR ≤ 10%, ≥1 active allele)", fontsize=8, color=MUTED)
     if known:
         handles, labels = ax.get_legend_handles_labels()
-        ax.legend(handles[::-1], labels[::-1], loc="lower left", ncols=2, fontsize=7, frameon=False, labelcolor=INK, handlelength=1, borderaxespad=0.1, columnspacing=1)
+        ax.legend(handles[::-1], labels[::-1], loc="lower right", ncols=1, fontsize=7, frameon=False, labelcolor=INK, handlelength=1, borderaxespad=0.2)
 
 
 @click.command("compare-methods")
@@ -272,7 +299,8 @@ def compare_methods(model_summary, model_results, others, oligos, variants, outd
         "id": library, "preset": model["preset"], "methods": [m for m in (OWN, *OTHERS.values()) if m in known],
         "fdr": level, "cell_types": cells, "emvars": found, "warnings": warnings, "versions": {"mprasuite": __version__},
     }  # fmt: skip
-    (outdir / f"{library}.methods.json").write_text(json.dumps(summary, indent=1) + "\n")
+    with rcompat.complete_file(outdir / f"{library}.methods.json") as partial:
+        partial.write_text(json.dumps(summary, indent=2, allow_nan=False) + "\n")
     if plots:
         figure = plot({(cell, kind): table[~tests[kind].duplicated()] for (cell, kind), table in joined.items()}, level, found)
         for suffix in ("png", "pdf"):
@@ -303,7 +331,8 @@ def with_active_allele(model: Mapping, results: Path, joined: Mapping, cell: str
     pvalues = {OWN: {kind: table["pvalue"] for kind, table in own.items()}}
     for method in OTHERS.values():
         pvalues[method] = {kind: joined[cell, kind][f"{method}_p"] for kind in ("activity", "skew") if f"{method}_p" in joined.get((cell, kind), ())}
-    fdr, table = fdr_of_active(pvalues, tests, alleles, level), joined[cell, "skew"]
+    fdr = fdr_of_active(pvalues, tests, alleles, level, correction=model["options"].get("correction", "BH"))
+    table = joined[cell, "skew"]
     for column in [c for c in table if c.endswith("_FDR")]:
         table.insert(table.columns.get_loc(column) + 1, f"{column}_act", fdr.get(column.removesuffix("_FDR"), np.nan))
     holdout = own["skew"].reindex(table.index)

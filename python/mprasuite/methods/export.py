@@ -121,6 +121,9 @@ def export(counts, attributes, condition, library, outdir, model_summary, by_bar
         for cell in summary["cell_types"]:
             columns = [i for group in (PLASMID, cell) for i in samples.columns(group)]
             names = [samples.names[i] for i in columns]
+            missing_sf = [name for name in names if name not in size_factors]
+            if missing_sf:
+                raise ValueError(f"{model_summary} has no size factor for replicate(s): {', '.join(missing_sf)}")
             _write(outdir / f"{library}_{cell}.samples.tsv", pd.DataFrame({
                 "replicate": names,
                 "material": ["DNA" if samples.cells[i] == PLASMID else "RNA" for i in columns],
@@ -130,10 +133,14 @@ def export(counts, attributes, condition, library, outdir, model_summary, by_bar
             _write(outdir / f"{library}_{cell}.sums.tsv.gz", pd.concat([rows, sums], axis=1))
             if by_barcode:
                 row, values = barcodes_of(data.counts.barcodes, names)
-                # as many groups as an oligo has barcodes at most, if every barcode is to be one
-                row, number, values = pool(row, values, pools or int(np.bincount(row).max()), per_pool if pools else 1)
-                table = pd.DataFrame({"oligo": np.array(data.counts.oligos, dtype=object)[row], "pool": number})
-                _write(outdir / f"{library}_{cell}.pools.tsv.gz", pd.concat([table, pd.DataFrame(values, columns=names)], axis=1))
+                if len(row):
+                    # as many groups as an oligo has barcodes at most, if every barcode is to be one
+                    row, number, values = pool(row, values, pools or int(np.bincount(row).max()), per_pool if pools else 1)
+                    table = pd.DataFrame({"oligo": np.array(data.counts.oligos, dtype=object)[row], "pool": number})
+                    pools_df = pd.concat([table, pd.DataFrame(values, columns=names)], axis=1)
+                else:
+                    pools_df = pd.DataFrame(columns=["oligo", "pool", *names])
+                _write(outdir / f"{library}_{cell}.pools.tsv.gz", pools_df)
             log.info("%s: %d oligos, %d variants", cell, len(rows), variants["variant"].nunique())
     except (ValueError, OSError) as exc:
         raise click.ClickException(str(exc)) from exc

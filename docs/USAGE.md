@@ -244,7 +244,7 @@ value in `v2`.
 | `--count_barcode_orientation` | 2 | 2: the counting reads start with the barcode; 1: with its reverse complement |
 | `--count_barcode_offset` | 0 | bases before the barcode in the counting reads |
 | `--legacy_stats` | false | old layout of the `.stats` file and column order of the `.counts` files |
-| `--write_tags` | | also write the old `.tag` file of every replicate (no preset sets this) |
+| `--write_tags` | false | also write the old `.tag` file of every replicate (no preset sets this) |
 
 **Model**
 
@@ -401,28 +401,26 @@ have no such ending with the others. `<id>` is the library, `<cell>` a cell type
 
 ### Five checks
 
-The report starts with five questions that a run can answer by itself. Each has a normal range, and "look at this" marks what is outside.
+The report starts with a **QC Summary** table covering five automated checks. Each has an expected range, with **`PASS`** or **`CHECK`** badges marking whether the run is within range.
 
-1. **Are the read pairs of the dictionary used?** The share of all read pairs that end up in a barcode with an oligo. A table further down says where the others are lost: they do not merge, have no
+1. **Dictionary read yield:** Share of all read pairs that end up in a barcode with an oligo. A table further down says where the others are lost: they do not merge, have no
    linker, have too many errors, and so on. A low number points to a wrong option or an outdated oligo file.
-2. **Do the reads of a barcode name the same oligo?** A barcode sits on one molecule. The first number says how often two reads of a barcode both name its main oligo, for all reads, and without unclear ones, which have too many errors
-   or fit several oligos equally well. The second is the share of the barcodes with two reads or more whose reads all name it. These numbers fall if PCR joins pieces of
-   different molecules. In saturation mutagenesis many reads fit two mutants equally well, so that only the number without unclear reads is judged. With the presets of earlier releases nothing is: their aligner does not tell which reads
-   are unclear.
-3. **Are there odd oligos?** Averages hide a problem of a few oligos. The check counts:
+2. **Within-barcode oligo agreement:** A barcode sits on one molecule. The first number gives pairwise read agreement (how often two reads of a barcode both name its main oligo), for all reads and for clear reads only (excluding reads with too many errors
+   or ties across multiple oligos). The second is the share of multi-read barcodes with unanimous oligo agreement. These numbers fall if PCR joins pieces of
+   different molecules. In saturation mutagenesis many reads fit two mutants equally well, so only clear-read agreement is judged. With legacy presets neither is judged because minimap2 2.17 does not distinguish ambiguous reads.
+3. **Oligo & allele anomalies:** Averages hide problems affecting a subset of oligos. The check counts:
     * Oligos without any barcode.
-    * Oligos of which fewer than a fifth of the barcodes show the exact sequence. In a typical oligo, at least three quarters do. If more than half of the barcodes, and more than two, show one and the same other sequence, the oligo file is probably
-      wrong there. If each shows something else, the oligo is hard to make or to read, most often because of a long repeat. Only barcodes with five reads or more count here, and oligos with fewer than 10 of them are not judged.
-    * Variants with more than twice as many barcodes for one allele as for the other, although both were ordered in equal amounts. Reads of one allele may be lost, or go to the other. This needs `--attributes`. Only barcodes with two reads
-      or more count, and variants with fewer than 80 of them are not judged.
+    * Oligos with <20% exact-match barcodes (typically ≥75% match exactly). If >50% of barcodes (and >2 barcodes) share a single alternate sequence, the reference FASTA is likely
+      wrong there. If barcodes show varied errors, the oligo is difficult to synthesize or sequence (often a long repeat). Only barcodes with ≥5 reads count here, and oligos with <10 such barcodes are not evaluated.
+    * Variants with >2× allelic barcode imbalance between alleles ordered in equal amounts. Reads of one allele may be lost or misassigned. Requires `--attributes`; only barcodes with ≥2 reads
+      count, and variants with <80 such barcodes are not evaluated.
 
-   If most oligos or variants have too few barcodes, if there are only a few variants in a library of other oligos, or if a number above its limit can be chance in a small library, it is shown without a verdict.
-4. **Do the tag reads belong to the dictionary?** The share of the reads of each plasmid and RNA sample whose barcode has an oligo. If one sample is much lower than the others, it may be from another library. If all are low, the dictionary
-   needs more reads, or the barcode is not where the options say.
-5. **Does the RNA fit the oligos?** Nearly every barcode of a very active oligo gives much RNA. One that gives hardly any is on a wrong oligo, or its reporter does not work. The check takes oligos with more than eight times the usual
-   activity, counts the barcodes with less than an eighth of the RNA that is usual for their oligo, and divides their share by that of random barcodes in their place. The result is a limit: at most so many barcodes are on wrong
-   oligos. A few percent are normal, because of the reporters that do not work, and more in cell types with few RNA molecules. All cell types share the barcodes, so the lowest limit counts. A cell type is left out if it has fewer than 10
-   very active oligos, or so little RNA that random barcodes would not stand out. This also happens if most barcodes are on wrong oligos, because then no oligo looks very active. Only this check sees barcodes on wrong oligos if the dictionary looks tidy. It cannot see barcodes on the other allele, which is usually about as active.
+   If most oligos or variants have too few barcodes, if there are only a few variants in a library of other oligos, or if an exceedance is within 2 SD of sampling variance in a small library, the number is shown without a verdict (`N/A`).
+4. **Tag-to-dictionary match rate:** Share of reads in each DNA and RNA sample whose barcode maps to an oligo. If one sample is much lower than the others, it may be swapped or from another library. If all are low, the dictionary
+   needs more reads, or the barcode is not where `count_barcode_offset` and `count_barcode_orientation` say.
+5. **RNA–oligo mismatch upper bound:** Nearly every barcode of a highly active oligo produces substantial RNA. One with little RNA is either on the wrong oligo or carries a broken reporter. The check takes oligos with >8× the usual
+   activity, counts barcodes with <1/8 of the usual RNA for their oligo, and divides that share by the share for random barcodes in their place. The result is an upper bound on misassigned barcodes (displayed as `>100%` when the ratio exceeds 1). A few percent is normal because of inactive reporters, and higher in cell types with low RNA complexity. Because all cell types share the same barcode dictionary, the lowest cell type sets the verdict. A cell type is not evaluated if it has fewer than 10
+   highly active oligos or too little RNA for random barcodes to stand out. Only this check catches barcodes misassigned to the wrong oligos when the dictionary itself looks clean. It cannot detect swaps between alleles of similar activity.
 
 `match/qc/<id>.odd_oligos.tsv` lists the oligos of check 3, one per line:
 
@@ -564,10 +562,10 @@ These names are stable: a release that changes them says so. Intermediate files 
 
 | label | tasks | CPUs | memory | time |
 | --- | --- | --- | --- | --- |
-| `process_high` | `MATCH` | 32 | 64 GB | 8 h |
-| `process_medium` | `COUNT_COMPILE`, `MODEL` | 8 | 24 GB | 4 h |
+| `process_high` | `MATCH`, `MPRANALYZE` | 32 | 64 GB | 8 h |
+| `process_medium` | `COUNT_COMPILE`, `MODEL`, `EXPORT_COUNTS` | 8 | 24 GB | 4 h |
 | `process_low` | `COUNT_BARCODES`, one per replicate and all in parallel | 4 | 4 GB | 2 h |
-| `process_single` | `QC_MATCH`, `QC_COUNT`, `PRESEQ`, `REPORT` | 1 | 4 GB | 1 h |
+| `process_single` | `QC_MATCH`, `QC_COUNT`, `PRESEQ`, `MPRALM`, `COMPARE_METHODS`, `REPORT` | 1 | 4 GB | 1 h |
 
 A task that is killed for exceeding its memory or time is repeated twice at most, with two and then three times as much.
 Any other failure stops the run once the tasks that are already running have finished.

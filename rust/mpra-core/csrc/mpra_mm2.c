@@ -47,17 +47,22 @@ mm_mapopt_t *mpra_mm2_mapopt_new(const mm_idx_t *mi, int least_occ)
 {
 	mm_idxopt_t io;
 	mm_mapopt_t *mo = (mm_mapopt_t*)calloc(1, sizeof(mm_mapopt_t));
+	if (!mo) return 0;
 	mpra_mm2_options(&io, mo);
 	mm_mapopt_update(mo, mi);
 	if (mo->mid_occ < least_occ) mo->mid_occ = least_occ;
 	return mo;
 }
 
+void mpra_mm2_init(void)
+{
+	mm_verbose = 1;
+}
+
 mm_idx_t *mpra_mm2_index(int n, const char **seq, const char **name)
 {
 	mm_idxopt_t io;
 	mm_mapopt_t mo;
-	mm_verbose = 1;
 	mpra_mm2_options(&io, &mo);
 	return mm_idx_str(io.w, io.k, 0, io.bucket_bits, n, seq, name);
 }
@@ -108,7 +113,7 @@ static int export_hits(int all, int n_regs, mm_reg1_t *regs, mpra_hit_t *hits, i
 		mm_reg1_t *r = &regs[i];
 		if ((all || r->id == r->parent) && r->p) {
 			mpra_hit_t *h;
-			if (n == max_hits || used + (int)r->p->n_cigar > max_cigar) { n = -1; break; }
+			if (n == max_hits || r->p->n_cigar > (uint32_t)(max_cigar - used)) { n = -1; break; }
 			h = &hits[n++];
 			h->rid = r->rid, h->rs = r->rs, h->re = r->re, h->qs = r->qs, h->qe = r->qe;
 			h->mapq = r->mapq, h->dp_max = r->p->dp_max, h->primary = r->sam_pri;
@@ -149,7 +154,7 @@ int mpra_mm2_map(const mm_idx_t *mi, const mm_mapopt_t *opt, mm_tbuf_t *b, int q
 	opt = &changed;
 
 	*name_dependent = 0, *n_tied = 0, *n_ties = 0;
-	if (qlen == 0) return 0;
+	if (qlen <= 0) return 0;
 
 	collect_minimizers(b->km, opt, mi, 1, &qlen, &seq, &mv);
 	a = collect_seed_hits(b->km, opt, opt->mid_occ, mi, 0, &mv, qlen, &n_a, &rep_len, &n_mini_pos, &mini_pos);

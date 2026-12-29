@@ -165,7 +165,8 @@ impl<'a> Regression<'a> {
     fn set_mu(&mut self, beta: &[f64]) {
         linear_predictor(&self.design.matrix, beta, &mut self.eta);
         for ((mu, eta), s) in self.mu.iter_mut().zip(&self.eta).zip(self.size_factors) {
-            *mu = (s * eta.exp()).max(MIN_MU);
+            let v = s * eta.exp();
+            *mu = if v < MIN_MU { MIN_MU } else { v };
         }
     }
 
@@ -195,7 +196,7 @@ impl<'a> Regression<'a> {
             beta.fill(0.0);
             add_transposed_times(self.qr.q.data(), m + p, &self.response, &mut beta);
             solve_upper(&self.qr.r, &mut beta);
-            if beta.iter().any(|b| b.abs() > LARGE) {
+            if beta.iter().any(|b| b.is_nan() || b.abs() > LARGE) {
                 return (beta, MAX_ITERATIONS);
             }
             self.set_mu(&beta);

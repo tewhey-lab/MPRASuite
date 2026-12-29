@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 pub struct Batch {
     buf: Vec<u8>,
     /// start of header, sequence and quality, and the end of quality (line ends excluded)
-    recs: Vec<[u32; 6]>,
+    recs: Vec<[usize; 6]>,
 }
 
 impl Batch {
@@ -26,15 +26,15 @@ impl Batch {
     /// Header without the leading `@`.
     pub fn header(&self, i: usize) -> &[u8] {
         let r = &self.recs[i];
-        &self.buf[r[0] as usize + 1..r[1] as usize]
+        &self.buf[r[0] + 1..r[1]]
     }
     pub fn seq(&self, i: usize) -> &[u8] {
         let r = &self.recs[i];
-        &self.buf[r[2] as usize..r[3] as usize]
+        &self.buf[r[2]..r[3]]
     }
     pub fn qual(&self, i: usize) -> &[u8] {
         let r = &self.recs[i];
-        &self.buf[r[4] as usize..r[5] as usize]
+        &self.buf[r[4]..r[5]]
     }
 }
 
@@ -42,7 +42,13 @@ impl Batch {
 pub fn open(path: &Path) -> Result<Box<dyn BufRead + Send>> {
     let mut file = File::open(path).with_context(|| format!("cannot open {}", path.display()))?;
     let mut magic = [0u8; 2];
-    let n = file.read(&mut magic).with_context(|| format!("cannot read {}", path.display()))?;
+    let mut n = 0;
+    while n < 2 {
+        match file.read(&mut magic[n..]).with_context(|| format!("cannot read {}", path.display()))? {
+            0 => break,
+            k => n += k,
+        }
+    }
     let head = std::io::Cursor::new(magic[..n].to_vec());
     let raw = BufReader::with_capacity(1 << 20, head.chain(file));
     Ok(if n == 2 && magic == [0x1f, 0x8b] {
@@ -63,7 +69,7 @@ pub fn open_text(path: &Path) -> Result<Box<dyn BufRead + Send>> {
     Ok(Box::new(std::io::Cursor::new(start).chain(file)))
 }
 
-fn line(src: &mut dyn BufRead, buf: &mut Vec<u8>) -> std::io::Result<Option<(u32, u32)>> {
+fn line(src: &mut dyn BufRead, buf: &mut Vec<u8>) -> std::io::Result<Option<(usize, usize)>> {
     let start = buf.len();
     if src.read_until(b'\n', buf)? == 0 {
         return Ok(None);
@@ -72,7 +78,7 @@ fn line(src: &mut dyn BufRead, buf: &mut Vec<u8>) -> std::io::Result<Option<(u32
     while end > start && matches!(buf[end - 1], b'\n' | b'\r') {
         end -= 1;
     }
-    Ok(Some((start as u32, end as u32)))
+    Ok(Some((start, end)))
 }
 
 struct Source {
@@ -106,7 +112,7 @@ impl Source {
                 }
             }
         }
-        let mut rest = [(0u32, 0u32); 3];
+        let mut rest = [(0usize, 0usize); 3];
         for r in &mut rest {
             *r = match line(&mut *self.reader, &mut b.buf) {
                 Ok(Some(l)) => l,
@@ -115,7 +121,7 @@ impl Source {
             };
         }
         let [seq, plus, qual] = rest;
-        if b.buf[head.0 as usize] != b'@' || b.buf.get(plus.0 as usize) != Some(&b'+') {
+        if b.buf[head.0] != b'@' || b.buf.get(plus.0) != Some(&b'+') {
             bail!("{}: not a FASTQ record", at(self));
         }
         if seq.1 - seq.0 != qual.1 - qual.0 {

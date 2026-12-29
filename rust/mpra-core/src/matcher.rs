@@ -465,7 +465,12 @@ fn run_with<K: BarcodeKey>(options: &Options) -> Result<Summary> {
         legacy: options.legacy_method,
         reproduce_errors: options.reproduce_errors,
     };
-    if options.barcode_link_size < options.barcode_link.len() + 2 {
+    if options.min_oligo == 0 || options.min_oligo > options.max_oligo {
+        bail!("min_oligo ({}) must be between 1 and max_oligo ({})", options.min_oligo, options.max_oligo);
+    }
+    if options.barcode_link_size < options.barcode_link.len() + 2
+        || options.barcode_link_size < options.oligo_link.len()
+    {
         bail!("barcode_link_size {} is shorter than the barcode linker itself", options.barcode_link_size);
     }
     let (linker, end) = (&options.linker, &options.end_linker);
@@ -481,6 +486,9 @@ fn run_with<K: BarcodeKey>(options: &Options) -> Result<Summary> {
         "minimap2-2.17" => Aligner::Legacy,
         other => bail!("aligner must be exact-first or minimap2-2.17, not {other:?}"),
     };
+    if options.reproduce_errors && matches!(aligner, Aligner::ExactFirst) {
+        bail!("reproduce_errors requires aligner minimap2-2.17");
+    }
     let tag = match options.tag.as_str() {
         "cs" => Tag::Cs,
         "md" => Tag::Md,
@@ -534,14 +542,24 @@ fn run_with<K: BarcodeKey>(options: &Options) -> Result<Summary> {
         })
         .collect();
 
+    struct RunningGuard<'a>(&'a Mutex<usize>, &'a Condvar);
+    impl Drop for RunningGuard<'_> {
+        fn drop(&mut self) {
+            let mut n = self.0.lock().unwrap_or_else(|e| e.into_inner());
+            *n = n.saturating_sub(1);
+            self.1.notify_all();
+        }
+    }
+
     let order_dependent = Mutex::new(vec![]);
     let failure: Mutex<Option<anyhow::Error>> = Mutex::new(None);
     let seen = AtomicU64::new(0);
     let (running, stopped) = (Mutex::new(threads), Condvar::new());
     std::thread::scope(|scope| {
         scope.spawn(|| loop {
-            let guard = running.lock().unwrap();
-            let (guard, _) = stopped.wait_timeout_while(guard, PROGRESS_INTERVAL, |n| *n > 0).unwrap();
+            let guard = running.lock().unwrap_or_else(|e| e.into_inner());
+            let (guard, _) =
+                stopped.wait_timeout_while(guard, PROGRESS_INTERVAL, |n| *n > 0).unwrap_or_else(|e| e.into_inner());
             if *guard == 0 {
                 break;
             }
@@ -552,6 +570,7 @@ fn run_with<K: BarcodeKey>(options: &Options) -> Result<Summary> {
             let (lanes, pipeline, failure) = (&lanes, &pipeline, &failure);
             let (seen, running, stopped, order_dependent) = (&seen, &running, &stopped, &order_dependent);
             scope.spawn(move || {
+                let _done = RunningGuard(running, stopped);
                 let mut local = pipeline.local();
                 let work = |local: &mut Local<K>| -> Result<()> {
                     while failure.lock().unwrap().is_none() {
@@ -573,8 +592,6 @@ fn run_with<K: BarcodeKey>(options: &Options) -> Result<Summary> {
                 local.order_dependent.sort_unstable();
                 local.order_dependent.dedup();
                 order_dependent.lock().unwrap().append(&mut local.order_dependent);
-                *running.lock().unwrap() -= 1;
-                stopped.notify_all();
             });
         }
     });

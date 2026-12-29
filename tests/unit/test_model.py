@@ -343,6 +343,8 @@ def test_density_summit_ignores_outliers():
 
 def test_density_summit_of_degenerate_input():
     assert activity.density_summit(np.array([0.5, 0.5, 0.5])) == 0.5
+    x = np.append(np.random.default_rng(7).normal(0.1, 0.2, 500), [1e12, np.nan, np.inf])
+    assert abs(activity.density_summit(x) - 0.1) < 0.1
     with pytest.raises(ValueError, match="1 oligo"):
         activity.density_summit(np.array([0.5]))
 
@@ -662,6 +664,22 @@ def test_bed_table_can_be_read_by_genome_browsers():
     assert (oligos["start"] == 5).all() and (oligos["stop"] == 205).all()
 
 
+def test_bed_table_preserves_controls_from_read_attributes(tmp_path):
+    """read_attributes converts 'NA' to None; controls with valid chr/pos and NA ref_allele must stay in the BED."""
+    rows = [
+        ("ctrl1", "3:100:NA:NA", "3", "100", "NA", "NA", "NA", "NA", "fwd", "negCtrl"),
+        ("nochr", "NA:100:NA:NA", "NA", "100", "NA", "NA", "NA", "NA", "fwd", "negCtrl"),
+        ("var1", "1:50:AT:A", "1", "50", "AT", "A", "ref", "center", "", "GWAS"),
+    ]
+    attrs = inputs.read_attributes(write(tmp_path / "attrs.tsv", HEADER, *rows), "negCtrl", "expCtrl", "LIB", False, False)
+    table = attrs.assign(log2FoldChange=0.5, ctrl_mean=10.0, exp_mean=15.0, pvalue=0.01, score=2.0, lfcSE=0.1)
+    bed = pipeline.bed_table(table, pipeline.scores_of(table))
+    assert bed[["#chr", "start", "stop", "id", "strand"]].values.tolist() == [
+        ["chr1", 49, 51, "var1", "."],
+        ["chr3", 99, 100, "ctrl1", "+"],
+    ]
+
+
 def drawn(ax) -> np.ndarray:
     """The points in a panel, by the coordinates at which they are shown."""
     return np.concatenate([c.get_offsets() for c in ax.collections if len(c.get_offsets())])
@@ -684,7 +702,7 @@ def test_skew_plot_shows_every_tested_variant():
     assert (points[:, 0] >= left).all() and (points[:, 0] <= right).all()
     assert (points[:, 1] >= bottom).all() and (points[:, 1] <= top).all()
     assert right < 6  # the outlier does not decide the scale
-    assert legend(ax)[:2] == ["other (2,997)", "skewed, FDR ≤ 0.1 (2)"]
+    assert legend(ax)[:2] == ["Not significant (2,997)", "emVar (2)"]
 
 
 def test_figures_show_what_the_barcodes_do_not_support():
@@ -692,11 +710,11 @@ def test_figures_show_what_the_barcodes_do_not_support():
     n, held_out = 300, np.r_[np.full(6, 0.001), 0.2, 0.5, 0.9, np.nan]
     skewed = pd.DataFrame({"Log2Skew": np.linspace(-1, 1, n), "Skew_logP": np.linspace(5, 0, n), "Skew_logFDR_act": 0.0, "Skew_logFDR_holdout": 0.0})
     skewed.loc[:9, "Skew_logFDR_act"], skewed.loc[:9, "Skew_logFDR_holdout"] = 3.0, -np.log10(held_out)
-    assert legend(plots.skew_plot(skewed, "K562").axes[0])[:3] == ["other (290)", "skewed, FDR ≤ 0.1, not supported (4)", "skewed, FDR ≤ 0.1, supported by the barcodes (6)"]
+    assert legend(plots.skew_plot(skewed, "K562").axes[0])[:3] == ["Not significant (290)", "emVar, replicate-only (4)", "emVar, barcode-supported (6)"]
     activity = pd.DataFrame({"ctrl_mean": 10.0, "log2FoldChange": np.linspace(-1, 1, n), "ctrl_exp": "x", "padj": 1.0, "padj_holdout": 1.0})
     activity.loc[:9, "padj"], activity.loc[:9, "padj_holdout"] = 0.001, held_out
     left = plots.activity_plot(activity, activity["padj"] <= 0.01, "K562", 0.01, "n", "p").axes[0]
-    assert legend(left) == ["other (290)", "active, adjusted p ≤ 0.01, supported by the barcodes (6)", "active, adjusted p ≤ 0.01, not supported (4)"]
+    assert legend(left) == ["Inactive (290)", "Active, barcode-supported (6)", "Active, replicate-only (4)"]
 
 
 def test_activity_plot_says_what_it_leaves_out():
@@ -704,9 +722,9 @@ def test_activity_plot_says_what_it_leaves_out():
                           "ctrl_exp": list("nnnpt"), "padj": [0.001, np.nan, 0.5, 0.01, 0.001]})  # fmt: skip
     left, right = plots.activity_plot(table, table["padj"] <= 0.01, "K562", 0.01, "n", "p").axes
     assert len(drawn(left)) == len(drawn(right)) == 3
-    assert legend(left) == ["other (1)", "active, adjusted p ≤ 0.01 (2)"]
-    assert legend(right) == ["other (1)", "negative: n (1)", "positive: p (1)"]
-    assert "not shown: 1 oligos" in left.get_xlabel()
+    assert legend(left) == ["Inactive (1)", "Active (2)"]
+    assert legend(right) == ["Other (1)", "Negative: n (1)", "Positive: p (1)"]
+    assert any("1 with 0 DNA omitted" in text.get_text() for text in left.texts)
 
 
 def test_every_preset_option_can_be_set_on_the_command_line(monkeypatch, tmp_path):

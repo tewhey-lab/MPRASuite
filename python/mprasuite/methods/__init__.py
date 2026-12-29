@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import io
 import json
 from pathlib import Path
@@ -26,4 +27,4 @@ def read_table(path: str | Path, dtype=None) -> pd.DataFrame:
         text = fh.read()
     if text.count("\n") < 1 or not text.endswith("\n"):
         raise ValueError(f"{path} is damaged or incomplete: it {'ends within a line' if text else 'is empty'}")
-    return pd.read_csv(io.StringIO(text), sep="\t", low_memory=False, dtype=dtype or {"ID": str})
+    return pd.read_csv(io.StringIO(text), sep="\t", low_memory=False, quoting=csv.QUOTE_NONE, dtype=dtype or {"ID": str})

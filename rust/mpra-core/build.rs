@@ -7,7 +7,11 @@ fn main() {
     let arm = std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("aarch64");
     let base = || {
         let mut b = cc::Build::new();
-        b.include(mm2).define("HAVE_KALLOC", None).opt_level(2).warnings(false);
+        b.include(mm2)
+            .define("HAVE_KALLOC", None)
+            .opt_level(2)
+            .warnings(false)
+            .flag_if_supported("-fvisibility=hidden");
         if arm {
             b.include(format!("{mm2}/sse2neon")).flag("-fsigned-char");
         }

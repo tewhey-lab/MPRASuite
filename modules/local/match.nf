@@ -5,7 +5,7 @@ process MATCH {
 
     input:
     // Lanes keep their file names in numbered directories: two runs of a library often use the same names
-    tuple val(id), path(reads1, stageAs: 'read1/??/*', arity: '1..*'), path(reads2, stageAs: 'read2/??/*', arity: '1..*'), path(reference), path(satmut_attributes)
+    tuple val(id), path(reads1, stageAs: 'read1/??/*', arity: '1..*'), path(reads2, stageAs: 'read2/??/*', arity: '1..*'), path(reference, stageAs: 'reference/*'), path(satmut_attributes, stageAs: 'satmut/*')
     val options
 
     output:
@@ -18,14 +18,14 @@ process MATCH {
 
     script:
     prefix = "${id}.merged.match.enh.mapped.barcode.ct"
-    def satmut = satmut_attributes ? "--attributes ${satmut_attributes}" : ''
+    def satmut = satmut_attributes ? "--attributes \"${satmut_attributes}\"" : ''
     """
     mprasuite match ${options} ${satmut} ${task.ext.args ?: ''} \\
         --threads ${task.cpus} \\
         --id ${id} \\
-        --reads1 ${reads1.join(',')} \\
-        --reads2 ${reads2.join(',')} \\
-        --reference ${reference} \\
+        --reads1 "${reads1.join(',')}" \\
+        --reads2 "${reads2.join(',')}" \\
+        --reference "${reference}" \\
         --outdir .
 
     cat <<-END_VERSIONS > versions.yml

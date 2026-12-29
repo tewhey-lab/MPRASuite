@@ -16,6 +16,7 @@ from matplotlib import rc_context
 from matplotlib.figure import Figure
 from matplotlib.ticker import NullLocator
 
+from .. import rcompat
 from ..checks import BARCODES_OF_BOTH_ALLELES, FEW_EXACT, WELL_READ_BARCODES
 from .cli import STEM
 
@@ -27,8 +28,8 @@ EVENNESS = 5
 BLUE, ORANGE, GREEN, GREY = "#0072B2", "#E69F00", "#009E73", "#C4C4C4"
 LIGHT_BLUE = "#8FBFDD"
 INK, MUTED = "#191919", "#666666"
-OUTCOMES = {"assigned": ("one oligo", BLUE), "conflicting": ("several oligos", ORANGE),
-            "unassigned": ("no good match", GREY)}
+OUTCOMES = {"assigned": ("Assigned (1 oligo)", BLUE), "conflicting": ("Ambiguous (>1 oligo)", ORANGE),
+            "unassigned": ("Unassigned", GREY)}
 
 
 @click.command("qc-match")
@@ -62,6 +63,10 @@ def qc_match(match_dir, library, preseq, attributes, outdir):
                 raise ValueError(f"{len(table)} oligos instead of the {summary['reference_oligos']} in {library}.match.json")
         path = preseq
         curve = pd.read_csv(preseq, sep="\t") if preseq else None
+        if curve is not None and len(curve):
+            needed = {"TOTAL_READS", "EXPECTED_DISTINCT", "LOWER_0.95CI", "UPPER_0.95CI"}
+            if missing_cols := sorted(needed - set(curve.columns)):
+                raise ValueError(f"preseq table is missing column(s): {', '.join(missing_cols)}")
     except (OSError, EOFError, KeyError, ValueError) as e:
         raise click.ClickException(f"{path}: {e}") from None
     missing = summary["reference_oligos"] - len(oligos)
@@ -85,12 +90,14 @@ def qc_match(match_dir, library, preseq, attributes, outdir):
                 click.echo(f"{library}: the alleles are not compared: {problem}", err=True)
         report["odd_oligos"], odd = odd_oligos(table, pairs, summary["options"]["tag"] == "cs")
         report["odd_oligos"]["alleles_not_compared"] = problem
-        odd.to_csv(outdir / f"{library}.odd_oligos.tsv", sep="\t", index=False)
+        with rcompat.complete_file(outdir / f"{library}.odd_oligos.tsv") as partial:
+            odd.to_csv(partial, sep="\t", index=False)
     with rc_context({"font.size": 8, "font.sans-serif": ["Arial", "Helvetica", "DejaVu Sans"], "pdf.fonttype": 42}):
         figure = draw(library, summary, report, barcodes, reads, depth, curve)
         for suffix in ("pdf", "png"):
             figure.savefig(outdir / f"{library}.match_qc.{suffix}", dpi=150)
-    (outdir / f"{library}.match_qc.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
+    with rcompat.complete_file(outdir / f"{library}.match_qc.json") as partial:
+        partial.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
 
 
 def _table(path: Path, names: list[str]) -> pd.DataFrame:
@@ -138,8 +145,9 @@ def odd_oligos(table: pd.DataFrame, pairs: np.ndarray | None, sequences: bool = 
     order = ["most barcodes show one other sequence", "hardly any barcode shows the sequence", "no barcode"]
     lists = [found[reasons == why].sort_values("oligo") for why in order] + [alleles]
     whole = pd.concat(lists, ignore_index=True).reindex(columns=["oligo", "why", *columns, "other_allele", "other_allele_barcodes_2_reads"])
+    whole = whole.astype({"other_barcodes": "Int64", "other_allele_barcodes_2_reads": "Int64"})
     whole.loc[whole["other_barcodes"] == 0, "other_barcodes"] = pd.NA
-    return numbers, whole.astype({"other_barcodes": "Int64", "other_allele_barcodes_2_reads": "Int64"})
+    return numbers, whole
 
 
 def metrics(library: str, summary: dict, barcodes: np.ndarray, reads: np.ndarray, depth: pd.DataFrame) -> dict:
@@ -192,64 +200,84 @@ def rarefaction(depth: pd.DataFrame, fractions: np.ndarray) -> np.ndarray:
 
 
 def draw(library, summary, report, barcodes, reads, depth, curve) -> Figure:
-    figure = Figure(figsize=(11, 7))
+    figure = Figure(figsize=(12.2, 7.2))
     axes = figure.subplots(2, 3)
-    figure.subplots_adjust(left=0.135, right=0.985, top=0.83, bottom=0.075, hspace=0.62, wspace=0.36)
+    figure.subplots_adjust(left=0.14, right=0.98, top=0.82, bottom=0.085, hspace=0.68, wspace=0.48)
     for axis in axes.flat:
         axis.spines[["top", "right"]].set_visible(False)
         axis.spines[["left", "bottom"]].set_color("#BBBBBB")
-        axis.tick_params(length=0, colors=MUTED)
-    _reads(axes[0, 0], summary["reads"])
+        axis.tick_params(length=3, colors=MUTED)
+    _reads(axes[0, 0], summary["reads"], summary["options"]["max_error"])
     _outcomes(axes[0, 1], summary["dictionary"])
     _errors(axes[0, 2], summary["dictionary"], summary["options"]["max_error"])
     _barcodes(axes[1, 0], barcodes, report)
     _coverage(axes[1, 1], reads, report)
     _complexity(axes[1, 2], depth, report, curve)
     covered = report["oligos"] - report["oligos_without_barcode"]
-    title = f"{library}: {summary['dictionary']['barcodes_assigned']:,} barcodes for {covered:,} of {report['oligos']:,} oligos"
+    title = f"{library}: {summary['dictionary']['barcodes_assigned']:,} assigned barcodes across {covered:,} of {report['oligos']:,} oligos"
     figure.text(0.02, 0.97, title, size=12, weight="bold", color=INK, va="top")
     return figure
 
 
 def _heading(axis, title, *notes):
-    axis.annotate(title, (0, 1), (0, 30), "axes fraction", "offset points", color=INK, weight="bold", size=9)
-    axis.annotate("\n".join(notes), (0, 1), (0, 27), "axes fraction", "offset points", color=MUTED, size=7.5, va="top")
+    axis.annotate(title, (0, 1), (0, 32), "axes fraction", "offset points", color=INK, weight="bold", size=9)
+    axis.annotate("\n".join(n for n in notes if n), (0, 1), (0, 29), "axes fraction", "offset points", color=MUTED, size=7.5, va="top")
 
 
-def _reads(axis, counts):
+def _reads(axis, counts, max_error):
     """What remains of the read pairs after each step."""
-    steps = [("Read pairs", "pairs"), ("Overlapping", "merged"), ("Barcode and oligo", "extracted"),
-             ("Matching an oligo", "within_error")]
+    steps = [
+        ("Read pairs", "pairs"),
+        ("Merged pairs", "merged"),
+        ("Linker extracted", "extracted"),
+        (f"Aligned (≤ {max_error * 100:g}% err)", "within_error"),
+    ]
     values = [counts[key] for _, key in steps]
+    top = max(values[0], 1)
     axis.barh(range(len(steps)), values, color=BLUE, height=0.62)
+    any_outside = False
     for y, n in enumerate(values):
-        share = f"  {n / values[0]:.1%}" if values[0] else ""
-        axis.annotate(f"{compact(n)}{share}", (0, y), (4, 0), "data", "offset points", color="white", size=7.5,
-                      va="center")
+        share = f" ({n / values[0]:.1%})" if values[0] else ""
+        text = f"{compact(n)}{share}"
+        if n / top >= 0.42:
+            axis.annotate(text, (0, y), (4, 0), "data", "offset points", color="white", size=7.5, va="center")
+        else:
+            any_outside = True
+            axis.annotate(text, (n, y), (4, 0), "data", "offset points", color=INK, size=7.5, va="center")
     axis.set_yticks(range(len(steps)), [name for name, _ in steps], color=INK)
-    axis.set(ylim=(len(steps) - 0.5, -0.5), xticks=[])
+    axis.tick_params(axis="y", length=0)
+    axis.set(ylim=(len(steps) - 0.5, -0.5), xlim=(0, top * (1.35 if any_outside else 1.02)), xticks=[])
     axis.spines["bottom"].set_visible(False)
     cut = counts["cut_by_position"]
-    _heading(axis, "Reads", "left after each step", *([f"{compact(cut)} had no linker and were kept all the same"] if cut else []))
+    _heading(axis, "Read retention", "Remaining after each step", f"{compact(cut)} without linker cut by position" if cut else "")
 
 
 def _outcomes(axis, totals):
+    shares = {}
     for y, unit in enumerate(("barcodes", "reads")):
         values = [totals[f"{unit}_{o}"] for o in OUTCOMES]
         left, whole = 0.0, sum(values) or 1
-        for n, (label, color) in zip(values, OUTCOMES.values()):
-            axis.barh(y, n / whole, left=left, color=color, height=0.5, edgecolor="white", linewidth=0.8,
-                      label=label if y == 0 else None)
-            if n / whole > 0.12:
-                axis.text(left + n / whole / 2, y, f"{n / whole:.1%}", ha="center", va="center", size=7.5,
+        shares[unit] = [n / whole for n in values]
+        for n, (_label, color) in zip(values, OUTCOMES.values()):
+            frac = n / whole
+            axis.barh(y, frac, left=left, color=color, height=0.5, edgecolor="white", linewidth=0.8)
+            if frac > 0.14:
+                axis.text(left + frac / 2, y, f"{frac:.1%}", ha="center", va="center", size=7.5,
                           color="white" if color != GREY else INK)
-            left += n / whole
-    axis.set_yticks([0, 1], ["Barcodes", "Their reads"], color=INK)
-    axis.set(ylim=(1.9, -0.5), xlim=(0, 1), xticks=[])
+            left += frac
+    from matplotlib.patches import Patch
+
+    handles = [
+        Patch(color=color, label=f"{label}: {bc:.1%} bc, {rd:.1%} reads")
+        for (label, color), bc, rd in zip(OUTCOMES.values(), shares["barcodes"], shares["reads"])
+    ]
+    axis.set_yticks([0, 1], ["Unique barcodes", "Reads"], color=INK)
+    axis.tick_params(axis="y", length=0)
+    axis.set(ylim=(2.75, -0.5), xlim=(0, 1), xticks=[])
     axis.spines[["left", "bottom"]].set_visible(False)
-    axis.legend(loc="lower left", bbox_to_anchor=(0, 0.0), ncols=3, frameon=False, fontsize=7.5, labelcolor=INK,
-                handlelength=0.9, handleheight=0.9, columnspacing=1.2, borderpad=0)
-    _heading(axis, "Barcodes", "how many oligos each one points to")
+    axis.legend(handles=handles, loc="lower left", bbox_to_anchor=(0, -0.02), ncols=1, frameon=False, fontsize=7,
+                labelcolor=INK, handlelength=0.9, handleheight=0.8, labelspacing=0.35, borderpad=0)
+    _heading(axis, "Barcode assignment", "Share of unique barcodes and reads")
 
 
 def _errors(axis, totals, limit):
@@ -261,53 +289,69 @@ def _errors(axis, totals, limit):
     for error, n in by_error.items():
         values[min(int(np.ceil(error / 5)), len(edges) - 1)] += n / whole
     axis.bar(edges / 10, values, width=0.42, color=BLUE)
-    axis.annotate(f"{values[0]:.1%} without an error", (0, values[0]), (8, -7), "data", "offset points", color=INK,
-                  size=7.5)
+    cutoff_pct = limit * 100
+    if cutoff_pct > 0:
+        axis.axvline(cutoff_pct, color=MUTED, linewidth=0.9, dashes=(4, 3))
+    axis.set_xlim(-0.35, max(cutoff_pct, 0.5) + 0.45)
     axis.yaxis.set_major_formatter(lambda v, _: f"{v:.0%}")
-    axis.set_xlabel("Error, % of the oligo", color=MUTED)
-    _heading(axis, "Sequence errors", "of the barcodes assigned to one oligo")
+    axis.set_xlabel("Alignment error (% of oligo length)", color=MUTED)
+    axis.set_ylabel("% of assigned barcodes", color=MUTED)
+    _heading(axis, "Alignment errors", f"{values[0]:.1%} exact match (0% error); dashed: {cutoff_pct:g}% cutoff")
 
 
 def _barcodes(axis, barcodes, report):
-    _log_histogram(axis, barcodes, BLUE)
+    clipped_max = _log_histogram(axis, barcodes, BLUE)
     summary = report["barcodes_per_oligo"]
     axis.axvline(np.log10(BARCODES_PER_OLIGO + 1), color=INK, linewidth=0.9, dashes=(5, 3))
     axis.set_xlabel("Barcodes per oligo", color=MUTED)
-    _heading(axis, "Coverage",
-             f"median {summary['median']:,.0f} barcodes per oligo; {report['oligos_without_barcode']:,} oligos have none,",
-             f"{summary['fraction_above_threshold']:.1%} have more than {BARCODES_PER_OLIGO} (dashed)")
+    axis.set_ylabel("Oligo density", color=MUTED)
+    extra = f"; max {compact(clipped_max)}" if clipped_max is not None else ""
+    _heading(axis, "Oligo coverage",
+             f"Median {summary['median']:,.0f} barcodes/oligo; {report['oligos_without_barcode']:,} missing{extra}",
+             f"{summary['fraction_above_threshold']:.1%} > {BARCODES_PER_OLIGO} barcodes (dashed)")
 
 
-def _log_histogram(axis, values, color):
-    """Share of oligos by value, on a logarithmic axis that starts at 0. Areas are comparable, heights are not."""
-    top = max(int(values.max()), 1) if len(values) else 1
+def _log_histogram(axis, values, color) -> int | None:
+    """Share of oligos by value, on a logarithmic axis that starts at 0. Clips x display at p99.9 if an outlier dominates."""
+    raw_max = int(values.max()) if len(values) else 1
+    p999 = int(np.ceil(np.quantile(values, 0.999))) if len(values) >= 20 else raw_max
+    clipped_max = raw_max if raw_max > max(2 * p999, 20) else None
+    top = max(p999 if clipped_max is not None else raw_max, 1)
     edges = [0]
     while edges[-1] <= top:  # whole numbers, then steps of 12%
         edges.append(max(edges[-1] + 1, int(edges[-1] * 1.12)))
     position = np.log10(np.array(edges) + 0.5)
-    density = np.histogram(values, bins=edges)[0] / np.diff(position)
+    shown = values[values <= top] if clipped_max is not None else values
+    density = np.histogram(shown, bins=edges)[0] / np.diff(position)
     axis.fill_between(position, np.append(density, 0), step="post", color=color, linewidth=0)
-    ticks = [0, *(10**k for k in range(10) if 10**k <= top)]
+    powers = [10**k for k in range(10) if 10**k <= top and (k > 0 or top <= 20)]
+    ticks = [0, *powers]
     axis.set_xticks([np.log10(t + 1) for t in ticks], [compact(t) for t in ticks])
     axis.set(yticks=[], ylim=(0, None), xlim=(position[0], position[-1]))
     axis.spines["left"].set_visible(False)
+    return clipped_max
 
 
 def _coverage(axis, reads, report):
     mean = report["reads_per_oligo"]["mean"]
     ordered = np.sort(reads)
     y = np.arange(1, len(ordered) + 1) / max(len(ordered), 1)
+    upper = 100 if (mean and len(ordered) and ordered[-1] / mean > 12) else 10
     axis.axvspan(1 / EVENNESS, EVENNESS, color="#EAF3FA", linewidth=0)
     if mean:
         axis.plot(np.maximum(ordered / mean, 1e-3), y, color=BLUE, linewidth=1.6)
-    axis.set(xscale="log", xlim=(0.01, 100), ylim=(0, 1))
-    axis.set_xticks([0.01, 0.1, 1, 10, 100], ["0.01", "0.1", "mean", "10×", "100×"])
+    axis.set(xscale="log", xlim=(0.01, upper), ylim=(0, 1))
+    ticks = [0.01, 0.1, 1, 10] + ([100] if upper == 100 else [])
+    labels = ["0.01×", "0.1×", "1×", "10×"] + (["100×"] if upper == 100 else [])
+    axis.set_xticks(ticks, labels)
     axis.xaxis.set_minor_locator(NullLocator())
     axis.yaxis.set_major_formatter(lambda v, _: f"{v:.0%}")
-    axis.set_xlabel("Reads per oligo, relative to the mean", color=MUTED)
-    axis.set_ylabel("Oligos with fewer reads", color=MUTED)
-    _heading(axis, "Evenness", f"mean {mean:,.0f} reads per oligo;",
-             f"{report['reads_per_oligo']['fraction_even']:.1%} of oligos within {EVENNESS}× of it (shaded)")
+    axis.set_xlabel("Reads per oligo (fold of mean)", color=MUTED)
+    axis.set_ylabel("Cumulative % of oligos", color=MUTED)
+    p10, p90 = np.quantile(ordered, [0.1, 0.9]) if len(ordered) else (0, 0)
+    ratio = f" (p90/p10 = {p90 / p10:.1f}×)" if p10 > 0 else ""
+    _heading(axis, "Library evenness", f"Mean {mean:,.0f} reads/oligo{ratio}",
+             f"{report['reads_per_oligo']['fraction_even']:.1%} within 0.2×–{EVENNESS}× mean (shaded)")
 
 
 def _complexity(axis, depth, report, curve):
@@ -316,26 +360,35 @@ def _complexity(axis, depth, report, curve):
     fractions = np.linspace(0, 1, 60)
     axis.plot(fractions * total, rarefaction(depth, fractions), color=BLUE, linewidth=1.6)
     axis.plot([total], [seen], "o", color=BLUE, markersize=5)
-    axis.annotate("this library", (total, seen), (6, -10), "data", "offset points", color=INK, size=7.5)
-    right = 1.3 * total
-    if curve is not None and len(curve):
+    axis.annotate("Observed", (total, seen), (-6, 6), "data", "offset points", color=INK, size=7.5, ha="right", va="bottom")
+    right = 1.25 * total
+    has_curve = curve is not None and len(curve) > 0
+    if has_curve:
         right = 3 * total
         c = curve[(curve["TOTAL_READS"] >= total) & (curve["TOTAL_READS"] <= right)]
-        axis.fill_between(c["TOTAL_READS"], c["LOWER_0.95CI"], c["UPPER_0.95CI"], color=LIGHT_BLUE, alpha=0.5,
-                          linewidth=0)
-        axis.plot(c["TOTAL_READS"], c["EXPECTED_DISTINCT"], color=BLUE, linewidth=1.2, dashes=(4, 2))
+        if len(c):
+            axis.fill_between(c["TOTAL_READS"], c["LOWER_0.95CI"], c["UPPER_0.95CI"], color=LIGHT_BLUE, alpha=0.5,
+                              linewidth=0)
+            axis.plot(c["TOTAL_READS"], c["EXPECTED_DISTINCT"], color=BLUE, linewidth=1.2, dashes=(4, 2))
     axis.set(xlim=(0, right or 1), ylim=(0, None))
     for a in (axis.xaxis, axis.yaxis):
         a.set_major_formatter(lambda v, _: compact(int(v)))
-    axis.set_xlabel("Reads", color=MUTED)
+    axis.set_xlabel("Total barcode reads", color=MUTED)
     axis.set_ylabel("Distinct barcodes", color=MUTED)
-    note = f"{report['chance_of_new_barcode']:.1%} of further reads would find", "a new barcode"
-    _heading(axis, "Complexity", note[0], note[1] + ("; dashed: preseq estimate" if curve is not None else ""))
+    sat = 1.0 - report["chance_of_new_barcode"]
+    line1 = f"Saturation: {sat:.1%} ({report['chance_of_new_barcode']:.1%} new-barcode rate)"
+    line2 = "Dashed: preseq extrapolation" if has_curve else ""
+    _heading(axis, "Library complexity", line1, line2)
 
 
 def compact(n: int) -> str:
-    """950, 1,000, 12K, 3.1M, 2.5B"""
-    for unit, size in (("B", 10**9), ("M", 10**6), ("K", 10**4)):
+    """950, 1,000, 12K, 3.1M, 2.5B, 1.65B"""
+    if n >= 10**9:
+        value = n / 10**9
+        if value >= 10 or value == round(value):
+            return f"{value:.0f}B"
+        return f"{value:.2f}".rstrip("0").rstrip(".") + "B"
+    for unit, size in (("M", 10**6), ("K", 10**4)):
         if n >= size:
             value = n / (10**3 if unit == "K" else size)
             return f"{value:.0f}{unit}" if value >= 10 or value == round(value) else f"{value:.1f}{unit}"

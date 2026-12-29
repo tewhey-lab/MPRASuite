@@ -4,7 +4,7 @@ process MODEL {
     label 'process_medium'
 
     input:
-    tuple val(id), path(counts, stageAs: 'counts/??/*'), path(condition), path(attributes)
+    tuple val(id), path(counts, stageAs: 'counts/??/*'), path(condition, stageAs: 'condition/*'), path(attributes, stageAs: 'attributes/*')
     val options
 
     output:
@@ -18,9 +18,9 @@ process MODEL {
     mprasuite model ${options} ${task.ext.args ?: ''} \\
         --threads ${task.cpus} \\
         --id ${id} \\
-        --counts ${[counts].flatten().join(',')} \\
-        --condition ${condition} \\
-        --attributes ${attributes} \\
+        --counts "${[counts].flatten().join(',')}" \\
+        --condition "${condition}" \\
+        --attributes "${attributes}" \\
         --outdir .
 
     cat <<-END_VERSIONS > versions.yml

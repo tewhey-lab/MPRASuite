@@ -5,15 +5,15 @@ process QC_MATCH {
 
     input:
     // attributes, if there are any, say which oligos are the two alleles of a variant
-    tuple val(id), path(json), path(plothist), path(hist), path(oligos), path(preseq), path(attributes)
+    tuple val(id), path(json), path(plothist), path(hist), path(oligos), path(preseq, stageAs: 'preseq/*'), path(attributes, stageAs: 'attributes/*')
 
     output:
     tuple val(id), path('qc/*'), emit: qc
     path 'versions.yml', topic: 'versions'
 
     script:
-    def curve = preseq ? "--preseq ${preseq}" : ''
-    def alleles = attributes ? "--attributes ${attributes}" : ''
+    def curve = preseq ? "--preseq \"${preseq}\"" : ''
+    def alleles = attributes ? "--attributes \"${attributes}\"" : ''
     """
     mprasuite qc-match ${curve} ${alleles} ${task.ext.args ?: ''} \\
         --id ${id} \\

@@ -470,7 +470,7 @@ impl<K: BarcodeKey> Dictionary<K> {
         // full lines of the legacy alignment table after the barcode, in the order of its sort
         let mut worker = Worker::default();
         let mut line = |(oligo, a): &Placement| -> Vec<u8> {
-            if *oligo == UNMAPPED {
+            if *oligo >= AMBIGUOUS {
                 return b"0\t*\t*\t0\t0\t*\t-\t\tFAIL\tNA\t*\tNA".to_vec();
             }
             let name = &reference.oligos[*oligo as usize].name;
@@ -658,7 +658,9 @@ fn pool_uncertain(rows: &mut Vec<Row>, reference: &Reference, max_error: u16) {
         let least = clear.iter().map(error).min();
         let outweighed = others.iter().any(|r| {
             let weight = if least < Some(error(r)) { OUTWEIGH } else { 1 };
-            r.oligo >= AMBIGUOUS && error(r) <= max_error && r.reads >= weight * clear_reads
+            r.oligo >= AMBIGUOUS
+                && error(r) <= max_error
+                && u64::from(r.reads) >= u64::from(weight) * u64::from(clear_reads)
         });
         if clear.is_empty() || outweighed {
             let best = others.into_iter().min_by_key(|r| (error(r), r.oligo));

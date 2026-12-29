@@ -5,7 +5,7 @@ process COUNT_COMPILE {
 
     input:
     // samples: [replicate, cell type, material] in column order
-    tuple val(id), path(dictionary), val(samples), path(barcodes, stageAs: 'barcodes/*')
+    tuple val(id), path(dictionary, stageAs: 'dictionary/*'), val(samples), path(barcodes, stageAs: 'barcodes/*')
     val options
 
     output:
@@ -26,7 +26,7 @@ process COUNT_COMPILE {
     mprasuite count-compile ${options} ${task.ext.args ?: ''} \\
         --threads ${task.cpus} \\
         --id ${id} \\
-        --dictionary ${dictionary} \\
+        --dictionary "${dictionary}" \\
         --samples samples.tsv \\
         --barcodes-dir barcodes \\
         --outdir .

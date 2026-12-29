@@ -767,7 +767,7 @@ impl LineSearch {
         let next;
         if here.f > best.f {
             let (theta, scale, discriminant) = from_best();
-            let mut gamma = scale * discriminant.sqrt();
+            let mut gamma = scale * discriminant.max(0.0).sqrt();
             if here.step < best.step {
                 gamma = -gamma;
             }
@@ -785,7 +785,7 @@ impl LineSearch {
             self.bracketed = true;
         } else if sign < 0.0 {
             let (theta, scale, discriminant) = from_best();
-            let mut gamma = scale * discriminant.sqrt();
+            let mut gamma = scale * discriminant.max(0.0).sqrt();
             if here.step > best.step {
                 gamma = -gamma;
             }
@@ -822,7 +822,7 @@ impl LineSearch {
             }
         } else if self.bracketed {
             let (theta, scale, discriminant) = cubic(here.f - other.f, other.step - here.step, other.slope);
-            let mut gamma = scale * discriminant.sqrt();
+            let mut gamma = scale * discriminant.max(0.0).sqrt();
             if here.step > other.step {
                 gamma = -gamma;
             }

@@ -11,7 +11,8 @@ WORKDIR /src
 COPY pyproject.toml README.md LICENSE ./
 COPY rust rust
 COPY python python
-RUN maturin build --release --strip --out /wheels
+RUN rm -f python/mprasuite/_native*.so \
+    && maturin build --locked --release --strip --out /wheels
 
 FROM python:3.12-slim-trixie
 # Nextflow reads memory and CPU use of a task with ps
@@ -22,6 +23,4 @@ COPY --from=build /wheels /wheels
 RUN pip install --no-cache-dir /wheels/*.whl \
     && rm -r /wheels \
     && mprasuite --version
-# Tasks run as the user who started them, who has no home directory in the image
-ENV MPLCONFIGDIR=/tmp/matplotlib
 CMD ["mprasuite", "--help"]

@@ -211,6 +211,7 @@ impl<K: BarcodeKey> BarcodeTable<K> {
             return Ok(());
         }
         let line = self.line.strip_suffix(b"\n").unwrap_or(&self.line);
+        let line = line.strip_suffix(b"\r").unwrap_or(line);
         let tab = memchr(b'\t', line).with_context(|| format!("{}: expected barcode and count", at(self)))?;
         let key = parse_barcode(&line[..tab]).with_context(|| at(self))?;
         let count = std::str::from_utf8(&line[tab + 1..]).ok().and_then(|n| n.parse().ok()).filter(|&n| n > 0);
@@ -332,6 +333,30 @@ impl Tally {
 
 /// Join the barcode counts of all replicates with the dictionary and write every count table.
 pub fn compile_counts(request: &CompileRequest) -> Result<CompileSummary> {
+    ensure!(request.max_error.is_finite() && request.max_error >= 0.0, "max_error must be finite and >= 0");
+    let n_reps = request.replicates.len();
+    ensure!(n_reps > 0, "no replicates given");
+    ensure!(
+        request.tags.is_empty() || request.tags.len() == n_reps,
+        "tags must be empty or have one path per replicate ({n_reps})"
+    );
+    for cell in &request.cells {
+        for &r in &cell.replicates {
+            ensure!(r < n_reps, "cell '{}' references replicate index {r} out of range ({n_reps})", cell.name);
+        }
+    }
+    if let Some(plasmid) = request.plasmid {
+        ensure!(plasmid < request.cells.len(), "plasmid index {plasmid} out of range ({})", request.cells.len());
+    }
+    for table in &request.cell_tables {
+        for &r in &table.columns {
+            ensure!(
+                r < n_reps,
+                "cell table '{}' references replicate index {r} out of range ({n_reps})",
+                table.path.display()
+            );
+        }
+    }
     let path = request.dictionary.display();
     let mut first = vec![];
     fastq::open(&request.dictionary)?.read_until(b'\n', &mut first).with_context(|| format!("cannot read {path}"))?;
@@ -502,9 +527,13 @@ fn parse_row<K: BarcodeKey>(line: &[u8], max_error: f64) -> Result<(Entry<K>, [&
     let flag = digit - b'0';
     let mut countable = false;
     if matches!(flag, 0 | 2) && oligo != b"*" {
-        let rate = std::str::from_utf8(error).ok().and_then(|e| e.parse::<f64>().ok());
+        let rate =
+            std::str::from_utf8(error).ok().and_then(|e| e.parse::<f64>().ok()).filter(|r| r.is_finite() && *r >= 0.0);
         let rate = rate.with_context(|| {
-            format!("the error rate (column 7) is '{}', not a number", String::from_utf8_lossy(error))
+            format!(
+                "the error rate (column 7) is '{}', not a valid non-negative number",
+                String::from_utf8_lossy(error)
+            )
         })?;
         countable = rate <= max_error;
     }

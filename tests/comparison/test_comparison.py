@@ -435,8 +435,8 @@ def test_report_of_the_methods(tmp_path):
     assert rows_of(text, "## Agreement on the library as it is") == [
         ["cell type", "question", "FDR", "methods", "correlation", "ratio of effects", "called by both", "only by the first", "only by the second"], ["---"] * 9,
         ["K562", "activity", "1%", "one, two", "0.987", "1.23", "1,111", "22", "33"]]  # fmt: skip
-    assert rows_of(text, "## How many emVars") == [["cell type", "two"], ["---"] * 2, ["K562", "1,234 (600)"], ["HepG2", "5 (0)"]]
-    assert rows_of(text, "## How many of them would") == [
+    assert rows_of(text, "## emVars called per method") == [["cell type", "two"], ["---"] * 2, ["K562", "1,234 (600)"], ["HepG2", "5 (0)"]]
+    assert rows_of(text, "## Null calls under shuffled barcodes") == [
         ["cell type", "two", supported], ["---"] * 3, ["K562", "617 of 1,234: 50.0% (15.0%)", "60 of 600: 10.0% (9.0%)"], ["HepG2", "0 of 0: – (–)", "0 of 0: – (–)"]]  # fmt: skip
     assert 'as many as "two" has' in text and rows_of(text, "## Do skews repeat")[2:] == [["K562", "90.0% of 77 (80.0%)", "70.0% of 88 (60.0%)", "51.0%"]]
 
@@ -457,7 +457,7 @@ def test_report_of_the_enrichment():
     # the figure has the highest PIP with 100 variants, and an open point for the shuffled barcodes
     (ax,) = results.genetics_figure(levels | {"0.9": levels["0.5"] | {"variants": {"high": 99, "low": 1679}}}, None).axes
     assert [text.get_text() for text in ax.texts] == ["1.10"] and [label.get_text() for label in ax.get_yticklabels()] == ["one", "rest"]
-    assert "PIP ≥ 0.5 against < 0.01" in ax.get_xlabel()
+    assert "PIP ≥ 0.5 vs. < 0.01" in ax.get_xlabel()
     assert [(line.get_xdata()[0], to_hex(line.get_markerfacecolor())) for line in ax.lines if line.get_marker() == "o"] == [(0.9, "#ffffff"), (1.1, results.MUTED)]
 
 
@@ -472,7 +472,7 @@ def test_report_of_the_directions():
         *([cell, f"≥ {level}", *row] for cell, level in ((results.TOGETHER, 0.5), (results.TOGETHER, 0.9), ("K562", 0.9)) for row in rows)]  # fmt: skip
     ratios = {key: {"ratio": None} for key in ("as called", "matched")}
     axes = results.genetics_figure({"0.9": {"variants": {"high": 5, "low": 9}, "methods": {"one": ratios, "rest": ratios}}}, {"0.9": found}).axes
-    assert [[text.get_text() for text in ax.texts] for ax in axes] == [[], ["74.4%", results.NOBODY], ["75.0%"]]
+    assert [[text.get_text() for text in ax.texts] for ax in axes] == [[], ["74.4%", "Active, not called"], ["75.0%"]]
 
 
 def test_figure_of_the_emvars():
@@ -481,9 +481,10 @@ def test_figure_of_the_emvars():
     shuffled = {a: {"called": 50, "without skew": 20}, b: {"called": 20, "without skew": 1}, c: {"called": 9, "without skew": 0}}
     figure = results.emvar_figure({"K562": {a: {"called": 50, "supported": 20}, c: {"called": 9, "supported": 9}}}, {"K562": shuffled})
     left, right = ([(round(bar.get_width()), to_hex(bar.get_facecolor())) for bar in ax.patches] for ax in figure.axes)
-    assert left[1::2] == [(20, results.COLORS[a]), (9, results.COLORS[c])] and [width for width, _ in left[::2]] == [50, 9] and left[0][1] not in results.COLORS.values()
+    assert left[0][0] == 50 and left[0][1] not in results.COLORS.values()
+    assert left[1:] == [(20, results.COLORS[a]), (20, results.COLORS[b]), (9, left[3][1]), (9, results.COLORS[c])]
     assert right == [(40, results.COLORS[a]), (5, results.COLORS[b]), (0, results.COLORS[c])]
-    assert [[text.get_text() for text in ax.texts] for ax in figure.axes] == [["50 (20)", "9 (9)"], ["40%", "5%", "0%"]]
+    assert [[text.get_text() for text in ax.texts] for ax in figure.axes] == [["50 (20)", "20", "9 (9)"], ["40%", "5%", "0%"]]
     assert [text.get_text() for text in figure.legends[0].get_texts()] == [a, b, c]
     assert {*run_methods.MODELS, run_methods.SUPPORTED, "mpralm", "MPRAnalyze", "IGVF"} == results.COLORS.keys()
 

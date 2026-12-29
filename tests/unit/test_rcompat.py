@@ -155,8 +155,7 @@ def test_gzipped_tables(tmp_path):
 def test_an_interrupted_table_does_not_get_its_name(tmp_path):
     with pytest.raises(ValueError, match="zip"):  # fewer row names than rows, found while writing
         rcompat.write_table(tmp_path / "t.tsv", pd.DataFrame({"x": range(9)}), row_names=["a", "b"])
-    (left,) = tmp_path.iterdir()
-    assert left.name.startswith(".t.tsv.") and left.name.endswith(".partial")
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_type_conversion():

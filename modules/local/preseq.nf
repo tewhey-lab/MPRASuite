@@ -16,15 +16,17 @@ process PRESEQ {
 
     script:
     """
+    # Scale the extrapolation horizon to at least 3x the observed read depth (minimum 1B reads)
+    extrap=\$(awk '{s += \$1 * \$2} END {e = int(3 * s); print (e > 1000000000 ? e : 1000000000)}' "${hist}")
     # preseq exits with 1 when the histogram is too small or too shallow to extrapolate. That says something about the
-    # library, not about the run, so it is only logged.
+    # library, not about the run, so it is only logged when the error message confirms an extrapolation limit.
     status=0
-    preseq lc_extrap -H ${hist} -o ${hist}.preseq -s 25000000 -n 1000 -e 1000000000 -D 2> ${id}.preseq.log || status=\$?
-    if [ \$status -eq 1 ]; then
-        rm -f ${hist}.preseq
-        echo "preseq could not extrapolate, no curve is written" >> ${id}.preseq.log
+    preseq lc_extrap -H "${hist}" -o "${hist}.preseq" -s 25000000 -n 1000 -e "\${extrap}" -D ${task.ext.args ?: ''} 2> "${id}.preseq.log" || status=\$?
+    if [ \$status -eq 1 ] && grep -Eqi 'max count|too few|too shallow|cannot extrapolate|defects|interpolation|insufficient|failed|zero' "${id}.preseq.log"; then
+        rm -f "${hist}.preseq"
+        echo "preseq could not extrapolate, no curve is written" >> "${id}.preseq.log"
     elif [ \$status -ne 0 ]; then
-        cat ${id}.preseq.log >&2
+        cat "${id}.preseq.log" >&2
         exit \$status
     fi
 

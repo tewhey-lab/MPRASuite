@@ -3,11 +3,16 @@
 from __future__ import annotations
 
 import importlib
+import os
 import signal
+import tempfile
 
 import click
 
 from . import __version__
+
+# Avoid shared /tmp/matplotlib permission collisions or unwritable $HOME in containers/HPC
+os.environ.setdefault("MPLCONFIGDIR", os.path.join(tempfile.gettempdir(), f"matplotlib-{os.getuid()}-{os.getpid()}"))
 
 # command name -> "module:function"; imported on use so that `mprasuite --help` stays fast
 COMMANDS = {

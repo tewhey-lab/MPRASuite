@@ -7,7 +7,7 @@ from pathlib import Path
 
 import click
 
-from .. import __version__, presets
+from .. import __version__, presets, rcompat
 
 STEM = "{id}.merged.match.enh.mapped.barcode.ct"
 
@@ -142,9 +142,9 @@ def match(reads1, reads2, reference, attributes, library, outdir, preset, thread
     if options["legacy_method"] and not attributes and overrides["max_similar_share"] is not None:
         raise click.UsageError("--max-similar-share: in the old method, only a table of parents says which oligos are similar; add --attributes "
                                "or leave out this option")  # fmt: skip
-    if order_dependent and options["missing_linker"] == "reject":
-        raise click.UsageError("--order-dependent is for the errors of an earlier release: add its --preset and --reproduce-errors. "
-                               "Otherwise no barcode depends on the order of the reads")  # fmt: skip
+    if order_dependent and options["missing_linker"] != "reuse-previous":
+        raise click.UsageError("--order-dependent is for the errors of an earlier release (missing_linker=reuse-previous): "
+                               "add its --preset and --reproduce-errors. Otherwise no barcode depends on the order of the reads")  # fmt: skip
     outdir = Path(outdir)
     outdir.mkdir(parents=True, exist_ok=True)
     stem = str(outdir / STEM.format(id=library))
@@ -182,7 +182,8 @@ def match(reads1, reads2, reference, attributes, library, outdir, preset, thread
         "warnings": warnings,
         **summary,
     }
-    (outdir / f"{library}.match.json").write_text(json.dumps(report, indent=2) + "\n")
+    with rcompat.complete_file(outdir / f"{library}.match.json") as partial:
+        partial.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
     d = summary["dictionary"]
     click.echo(
         f"{library}: {summary['reads']['pairs']:,} pairs, {d['barcodes']:,} barcodes, "
@@ -190,6 +191,8 @@ def match(reads1, reads2, reference, attributes, library, outdir, preset, thread
         f"({summary['seconds']:.0f} s)",
         err=True,
     )
+    if summary["reads"]["pairs"] == 0:
+        raise click.ClickException(f"{library}: no read pairs found in input FASTQ files")
     if _is_hopeless(summary["reads"]):
         raise click.ClickException(f"{library}: {'; '.join(warnings)}")
     for w in warnings:

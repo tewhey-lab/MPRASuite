@@ -70,7 +70,7 @@ def readSamplesheet(name, problems) {
     if (!sheet)
         return []
     return readCsv(sheet, ['library', 'step', 'fastq_1'], ['fastq_2', 'replicate', 'celltype', 'material'], problems).collect { row ->
-        def wanted = [match: ['fastq_2'], count: ['replicate', 'celltype', 'material']][row.step]
+        def wanted = [match: ['fastq_1', 'fastq_2'], count: ['fastq_1', 'replicate', 'celltype', 'material']][row.step]
         if (!wanted)
             problems << "${row.where}: step must be match or count, not '${row.step ?: ''}'"
         (wanted ?: []).findAll { column -> !row[column] }.each { column ->
@@ -98,7 +98,7 @@ def readMatchList(name, problems) {
         if (reads1.size() != reads2.size())
             problems << "${file(name).name}: library ${id} has ${reads1.size()} read 1 but ${reads2.size()} read 2 files"
         return [reads1, reads2].transpose().collect { read1, read2 ->
-            checkSample([where: read1.where, library: id, step: 'match', fastq_1: read1.columns[0], fastq_2: read2.columns[0]], file(name).parent, problems)
+            checkSample([where: read1.where, where_2: read2.where, library: id, step: 'match', fastq_1: read1.columns[0], fastq_2: read2.columns[0]], file(name).parent, problems)
         }
     }
 }
@@ -136,10 +136,11 @@ def checkSample(row, directory, problems) {
     if (row.celltype == 'DNA' && row.material == 'RNA')
         problems << "${row.where}: cell type DNA is the plasmid or genomic reference and cannot have material RNA"
     def fastqs = ['fastq_1', 'fastq_2'].collectEntries { column ->
-        def fastq = row[column] ? existingFile(row[column], directory, row.where, problems) : null
+        def where = (column == 'fastq_2' && row.where_2) ? row.where_2 : row.where
+        def fastq = row[column] ? existingFile(row[column], directory, where, problems) : null
         // File names are passed to mprasuite in comma-separated lists
         if (fastq && !(fastq.name ==~ /[A-Za-z0-9._+=@:~%#-]+/))
-            problems << "${row.where}: '${fastq.name}' contains a space, comma or other special character; rename or link the file"
+            problems << "${where}: '${fastq.name}' contains a space, comma or other special character; rename or link the file"
         return [column, fastq]
     }
     return row + fastqs
@@ -202,14 +203,29 @@ def readLibraryFiles(values, sample_ids, problems) {
     }
     return ids.collectEntries { id ->
         def row = rows.find { candidate -> candidate.library == id } ?: [:]
-        def own = kinds.findAll { kind -> row[kind] }.collectEntries { kind -> [kind, existingFile(row[kind], table.parent, "${row.where}, ${kind}", problems)] }
+        def own = kinds.findAll { kind -> row[kind] }.collectEntries { kind ->
+            if (kind == 'counts') {
+                def names = row[kind].tokenize(',;')*.trim().findAll()
+                def found = names.collect { name -> existingFile(name, table.parent, "${row.where}, ${kind}", problems) }
+                return [kind, found.size() > 1 ? found : found ? found[0] : null]
+            }
+            return [kind, existingFile(row[kind], table.parent, "${row.where}, ${kind}", problems)]
+        }
         return [id, shared + own]
     }
 }
 
 // The condition file must label the plasmid or genomic DNA replicates DNA; the model compares every cell type with them
 def checkCondition(library, problems) {
-    def celltypes = readColumns(library.condition, ['replicate', 'cell type'], problems)*.columns*.get(1).unique()
+    def rows = library.condition.text.replaceFirst('^\uFEFF', '').readLines().withIndex(1).findAll { line, _n -> line.trim() }.collect { line, number ->
+        [where: "${library.condition.name} line ${number}", columns: line.split('\t', -1)*.trim()]
+    }
+    rows.findAll { row -> row.columns.size() != 2 || !row.columns.every { field -> field } }.each { row ->
+        problems << "${row.where}: expected 2 tab-separated columns (replicate, cell type), found ${row.columns.size()}"
+    }
+    if (!rows)
+        problems << "${library.condition.name} is empty"
+    def celltypes = rows.findAll { row -> row.columns.size() == 2 && row.columns.every { field -> field } }*.columns*.get(1).unique()
     if (celltypes && !('DNA' in celltypes))
         problems << "library ${library.id}: ${library.condition.name} has no replicate of cell type DNA, only ${celltypes.join(', ')}; label the plasmid replicates DNA"
     celltypes.findAll { celltype -> !isName(celltype) }.each { celltype ->
@@ -225,8 +241,10 @@ def checkBarcodes(library, problems) {
 }
 
 def firstLine(path) {
-    def stream = path.newInputStream()
-    return (path.name.endsWith('.gz') ? new java.util.zip.GZIPInputStream(stream) : stream).withReader { reader -> reader.readLine() ?: '' }
+    return path.withInputStream { raw ->
+        def stream = path.name.endsWith('.gz') ? new java.util.zip.GZIPInputStream(raw) : raw
+        return stream.withReader { reader -> reader.readLine() ?: '' }
+    }
 }
 
 // ---- steps --------------------------------------------------------------------------------------------------------
@@ -285,11 +303,41 @@ def dnaReference(library) {
 
 // ---- reading tables -----------------------------------------------------------------------------------------------
 
+def splitCsvLine(line) {
+    def cells = []
+    def current = new StringBuilder()
+    def inQuotes = false
+    def prevQuote = false
+    line.toList().each { c ->
+        if (prevQuote) {
+            prevQuote = false
+            if (c == '"') {
+                current.append('"')
+                return
+            }
+            inQuotes = false
+        }
+        if (c == '"') {
+            if (inQuotes)
+                prevQuote = true
+            else
+                inQuotes = true
+        } else if (c == ',' && !inQuotes) {
+            cells << current.toString().trim()
+            current.setLength(0)
+        } else {
+            current.append(c)
+        }
+    }
+    cells << current.toString().trim()
+    return cells
+}
+
 // Rows of a CSV file as maps, with `where` naming the file and line for messages
 def readCsv(table, required, optional, problems) {
     // Spreadsheet programs add a byte order mark, carriage returns, quotes and rows of commas
     def lines = table.text.replaceFirst('^\uFEFF', '').readLines()
-    def cells = lines.collect { line -> line.split(',', -1).collect { cell -> cell.trim().replaceAll(/^"(.*)"$/, '$1').trim() } }
+    def cells = lines.collect { line -> splitCsvLine(line) }
     def header = cells ? cells[0] : []
     def missing = required - header
     def unknown = header.findAll() - required - optional

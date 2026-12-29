@@ -9,7 +9,7 @@ from pathlib import Path
 
 import click
 
-from .. import __version__, _native, presets
+from .. import __version__, _native, presets, rcompat
 from .samples import Sample, read_samples
 from .stats import log_text, stats_text
 
@@ -39,7 +39,8 @@ def preset_options(preset: str, overrides: dict) -> dict:
 
 
 def write_json(path: Path, content: dict) -> None:
-    path.write_text(json.dumps(content, indent=2, allow_nan=False) + "\n")
+    with rcompat.complete_file(path) as partial:
+        partial.write_text(json.dumps(content, indent=2, allow_nan=False) + "\n")
 
 
 @click.command("count-barcodes")
@@ -176,7 +177,7 @@ def check_dictionary(summary: dict, replicates: list[dict], max_error: float) ->
     counted = {}
     for replicate in replicates:
         reads = sum(tally["reads"] for tally in replicate["flags"].values())
-        counted[replicate["name"]] = replicate["counted"]["reads"] / reads
+        counted[replicate["name"]] = replicate["counted"]["reads"] / reads if reads else 0.0
     # 85 to 90% in the ENCODE libraries. When their reads are taken in the wrong orientation, 0.002% are
     # still counted, because a few barcodes match by chance.
     if max(counted.values()) < 0.001:

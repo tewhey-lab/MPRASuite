@@ -229,8 +229,8 @@ pub struct Scratch {
     pub opened: Vec<u64>,
     places: Vec<Place>,
     tables: Tables,
-    stamps: Vec<u32>,
-    stamp: u32,
+    stamps: Vec<u64>,
+    stamp: u64,
     candidates: Vec<(i32, u32)>,
 }
 
@@ -249,7 +249,7 @@ enum Place {
 
 #[derive(Clone, Copy, Default)]
 struct Difference {
-    at: u16,
+    at: u32,
     base: u8,
 }
 
@@ -264,7 +264,8 @@ impl Member {
     fn new(oligo: u32, seq: &[u8], representative: &[u8]) -> Option<Self> {
         let mut m = Self { oligo, count: 0, differences: Default::default() };
         for (at, (&base, _)) in seq.iter().zip(representative).enumerate().filter(|(_, (a, b))| a != b) {
-            *m.differences.get_mut(m.count as usize)? = Difference { at: at as u16, base };
+            let at = u32::try_from(at).ok()?;
+            *m.differences.get_mut(m.count as usize)? = Difference { at, base };
             m.count += 1;
         }
         Some(m)
@@ -501,7 +502,18 @@ impl OneOff {
                     let h = this.hash(&o.seq);
                     let bit = h as usize & (bits - 1);
                     this.filter[bit / 64] |= 1 << (bit % 64);
-                    this.table.insert(h, i as u32).is_none()
+                    match this.table.insert(h, i as u32) {
+                        None => true,
+                        Some(prev) => {
+                            assert!(
+                                oligos[prev as usize].seq != o.seq,
+                                "OneOff::new requires distinct oligo sequences (duplicate: {} and {})",
+                                oligos[prev as usize].name,
+                                o.name
+                            );
+                            false
+                        }
+                    }
                 });
                 unique.then_some(this)
             })
@@ -659,8 +671,9 @@ impl Shape {
         own as usize
     }
 
-    /// Fewest mismatches over all places for the gaps. `opened[n]` gets a bit for every gap that is best
-    /// opened after `n` columns; the earliest place wins a tie.
+    /// Fewest mismatches over all places for the gaps. `opened` stores a multi-word bitset per column
+    /// (`words = (k + 1).div_ceil(64)` `u64` words) with bit `j` set for every gap that is best opened
+    /// after `n` columns; the earliest place wins a tie.
     pub fn fit(&self, query: &[u8], target: &[u8], opened: &mut Vec<u64>) -> usize {
         let k = self.gaps.len();
         opened.clear();
@@ -670,17 +683,18 @@ impl Shape {
         }
         // state j: the first j gaps are behind us
         let from = self.offsets();
+        let words = (k + 1).div_ceil(64);
+        opened.resize((self.columns + 1) * words, 0);
         let mut cost = vec![usize::MAX / 2; k + 1];
         cost[0] = 0;
         for n in 0..=self.columns {
-            let mut bits = 0u64;
+            let row = &mut opened[n * words..(n + 1) * words];
             for j in 1..=k {
                 if cost[j - 1] < cost[j] {
                     cost[j] = cost[j - 1];
-                    bits |= 1 << j;
+                    row[j / 64] |= 1u64 << (j % 64);
                 }
             }
-            opened.push(bits);
             if n < self.columns {
                 for (c, (q, t)) in cost.iter_mut().zip(&from) {
                     *c += (query[q + n] != target[t + n]) as usize;
@@ -693,10 +707,12 @@ impl Shape {
     /// The CIGAR operations of the alignment found by [`Shape::fit`].
     pub fn trace(&self, query: &[u8], target: &[u8], opened: &[u64]) -> Vec<u32> {
         // columns before each gap, found from the end
-        let mut before = vec![0; self.gaps.len()];
+        let k = self.gaps.len();
+        let words = (k + 1).div_ceil(64);
+        let mut before = vec![0; k];
         let mut n = self.columns;
-        for j in (1..=self.gaps.len()).rev() {
-            while opened[n] >> j & 1 == 0 {
+        for j in (1..=k).rev() {
+            while (opened[n * words + j / 64] >> (j % 64)) & 1 == 0 {
                 n -= 1;
             }
             before[j - 1] = n;
@@ -896,5 +912,31 @@ mod tests {
                 assert!(nearest.has_gapped(0) && nearest.group(0) == nearest.group(1), "{length} {at}");
             }
         }
+    }
+
+    #[test]
+    fn shape_fit_and_trace_handles_more_than_63_gaps() {
+        let gaps = 70usize;
+        let mut cigar = Vec::new();
+        let mut query = Vec::new();
+        let mut target = Vec::new();
+        for i in 0..gaps {
+            let base = b"ACGT"[i % 4];
+            query.push(base);
+            target.push(base);
+            cigar.push((1 << 4) | 7); // 1=
+            query.push(b'T');
+            cigar.push((1 << 4) | 1); // 1I
+        }
+        query.push(b'A');
+        target.push(b'A');
+        cigar.push((1 << 4) | 7);
+        let shape = Shape::new(&cigar, 0, 0);
+        let mut opened = Vec::new();
+        let mismatches = shape.fit(&query, &target, &mut opened);
+        assert_eq!(mismatches, 0);
+        let ops = shape.trace(&query, &target, &opened);
+        let ins: u32 = ops.iter().filter(|&&op| op & 0xf == 1).map(|&op| op >> 4).sum();
+        assert_eq!(ins as usize, gaps);
     }
 }

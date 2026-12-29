@@ -43,9 +43,9 @@ workflow MPRASUITE {
     // groupKey tells groupTuple how many replicates a library has, so that it goes on as soon as its own are done
     barcodes = COUNT_BARCODES.out.barcodes
         .combine(counted.map { library -> [library.id, library.replicates.size()] }, by: 0)
-        .map { id, _replicate, table, summary, replicates -> [groupKey(id, replicates), [table, summary]] }
+        .map { id, _replicate, table, _summary, replicates -> [groupKey(id, replicates), table] }
         .groupTuple()
-        .map { id, files -> [id.toString(), files.flatten()] }
+        .map { id, files -> [id.toString(), files.flatten().sort(false) { f -> f.name }] }
     COUNT_COMPILE(
         dictionaries
             .join(counted.map { library -> [library.id, library.replicates.collect { replicate -> [replicate.name, replicate.celltype, replicate.material] }] })
@@ -69,12 +69,15 @@ workflow MPRASUITE {
     }
 
     // ---- report, as soon as a library is done, or of what there is at the end
+    model_report = MODEL.out.json
+        .join(MODEL.out.plots)
+        .map { id, json, plots -> [id, ([json] + [plots]).flatten()] }
     REPORT(
-        MATCH.out.json.mix(QC_MATCH.out.qc, COUNT_COMPILE.out.json, QC_COUNT.out.qc, MODEL.out.json, comparison)
+        MATCH.out.json.mix(QC_MATCH.out.qc, COUNT_COMPILE.out.json, QC_COUNT.out.qc, model_report, comparison)
             .combine(libraries.map { library -> [library.id, library.steps.sum { step -> step == 'model' && !methods ? 1 : 2 }] }, by: 0)
             .map { id, files, parts -> [groupKey(id, parts), files] }
             .groupTuple(remainder: true)
-            .map { id, files -> [id.toString(), files.flatten()] }
+            .map { id, files -> [id.toString(), files.flatten().sort(false) { f -> f.name }] }
     )
 
     emit:

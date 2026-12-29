@@ -4,7 +4,7 @@ process EXPORT_COUNTS {
     label 'process_medium'
 
     input:
-    tuple val(id), path(counts, stageAs: 'counts/??/*'), path(condition), path(attributes), path(summary)
+    tuple val(id), path(counts, stageAs: 'counts/??/*'), path(condition, stageAs: 'condition/*'), path(attributes, stageAs: 'attributes/*'), path(summary, stageAs: 'summary/*')
     val options
 
     output:
@@ -16,10 +16,10 @@ process EXPORT_COUNTS {
     """
     mprasuite export ${options} ${task.ext.args ?: ''} \\
         --id ${id} \\
-        --counts ${[counts].flatten().join(',')} \\
-        --condition ${condition} \\
-        --attributes ${attributes} \\
-        --model-summary ${summary} \\
+        --counts "${[counts].flatten().join(',')}" \\
+        --condition "${condition}" \\
+        --attributes "${attributes}" \\
+        --model-summary "${summary}" \\
         --outdir .
 
     cat <<-END_VERSIONS > versions.yml

@@ -48,7 +48,13 @@ def _decimal_shape(r: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     up, down = table & (power < 0), table & (power > 0)
     scaled[up] *= _POW10[-power[up]]
     scaled[down] /= _POW10[power[down]]
-    scaled[~table] /= np.power(np.longdouble(10), power[~table].astype(np.longdouble))
+    extreme = ~table
+    if extreme.any():
+        # Two-step scaling avoids 10^|p| overflow on platforms where longdouble is 64-bit IEEE-754
+        half = power[extreme] // 2
+        rest = power[extreme] - half
+        scaled[extreme] /= np.power(np.longdouble(10), half.astype(np.longdouble))
+        scaled[extreme] /= np.power(np.longdouble(10), rest.astype(np.longdouble))
     low = scaled < _POW10[DIGITS - 1]
     scaled[low] *= 10
     power[low] -= 1
@@ -245,8 +251,12 @@ def complete_file(path: str | Path):
     different one each time: a workflow on a busy cluster may start a task twice in the same directory."""
     path = Path(path)
     partial = path.with_name(f".{path.name}.{secrets.token_hex(8)}.partial")
-    yield partial
-    partial.replace(path)
+    try:
+        yield partial
+        partial.replace(path)
+    except BaseException:
+        partial.unlink(missing_ok=True)
+        raise
 
 
 def names_damaged_file(read):
@@ -326,7 +336,7 @@ def format_column(column) -> list[str]:
     elif pd.api.types.is_integer_dtype(column):
         text = [str(v) for v in column.fillna(0).tolist()]
     else:
-        text = column.tolist()
+        text = [str(v) for v in column.tolist()]
     for i in np.flatnonzero(column.isna()):
         text[i] = "NA"
     return text

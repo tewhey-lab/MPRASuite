@@ -178,7 +178,7 @@ def main():
         assert header == ["replicate", "celltype", "material"], header
         names = [sample[0] for sample in samples]
         folder = Path(options["barcodes-dir"])
-        expected = sorted(f"{name}.barcodes.{kind}" for name in names for kind in ("json", "tsv.gz"))
+        expected = sorted(f"{name}.barcodes.tsv.gz" for name in names)
         assert sorted(p.name for p in folder.iterdir()) == expected, "barcodes do not match samples.tsv"
         reads = "".join(f"{name}: {read(folder / f'{name}.barcodes.tsv.gz')!r}\n" for name in names)
         write(out / f"{owner}.count", "\t".join(["Barcode", "Oligo", *names]) + "\n" + reads, gz)

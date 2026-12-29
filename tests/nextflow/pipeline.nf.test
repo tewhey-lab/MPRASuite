@@ -60,7 +60,7 @@ nextflow_pipeline {
             assert Runs.lines("$outputDir/OLA/count/OLA.count.gz")[1] == "r1: '@plasmid_r1\\nACGT\\n+\\nIIII\\n'"
             assert Runs.lines("$outputDir/OLB/count/OLB.count.gz")[1] == "r1: '@plasmid_r2\\nACGT\\n+\\nIIII\\n'"
             assert Runs.lines("$outputDir/OLB/OLB.report.html") == ['OLB.count.json', 'OLB.count_qc.json', 'OLB.count_qc.png']
-            assert Runs.lines("$outputDir/OLC/OLC.report.html") == ['OLC.model.json']
+            assert Runs.lines("$outputDir/OLC/OLC.report.html") == ['OLC.model.json', 'correlation.pdf']
         }
     }
 
@@ -364,11 +364,13 @@ nextflow_pipeline {
         then {
             assert workflow.failed
             def message = (workflow.stdout + workflow.stderr).join('\n')
+            def errors = message.substring(message.indexOf('Please correct the following:'))
             ['preset', 'publish_dir_mode'].each { name ->
-                assert message.contains("--${name} is empty; leave it out to get the default")
+                assert errors.contains("--${name} is empty; leave it out to get the default")
             }
-            assert message.contains('reproduce_error, set in a configuration or parameter file, is not a parameter; did you mean reproduce_errors?')
-            assert !message.contains('aligner_memory')
+            assert errors.contains('reproduce_error, set in a configuration or parameter file, is not a parameter; did you mean reproduce_errors?')
+            assert message.contains('WARN: aligner_memory, set in a configuration or parameter file, is not a parameter of this pipeline and is ignored')
+            assert !errors.contains('aligner_memory')
             assert !message.contains('--exclude')
         }
     }

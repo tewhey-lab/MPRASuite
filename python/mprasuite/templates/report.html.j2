@@ -22,15 +22,21 @@
   img { max-width: 100%; height: auto; margin-top: 1rem; }
   .warnings { background: var(--warn); padding: .75rem 1rem; border-radius: 6px; margin-top: 1.5rem; }
   .warnings ul { margin: .25rem 0 0; padding-left: 1.2rem; }
-  .checks td { vertical-align: top; white-space: normal; border-bottom: 0; padding: .15rem 1.5rem .15rem 0; }
-  .checks tr.first td { border-top: 1px solid var(--line); padding-top: .5rem; }
-  .checks td.question { width: 13rem; }
+  .checks td { vertical-align: top; white-space: normal; border-bottom: 0; padding: .2rem 1.5rem .2rem 0; }
+  .checks tr.first td { border-top: 1px solid var(--line); padding-top: .55rem; }
+  .checks td.question { width: 14rem; font-weight: 500; }
   .checks .value { text-align: right; }
-  .checks td.normal { width: 9rem; }
+  .checks td.normal { width: 10rem; }
   .checks td.verdict { white-space: nowrap; }
-  .advice td.left { background: var(--warn); }
+  .badge { display: inline-block; font-size: .72rem; font-weight: 600; padding: .1rem .45rem; border-radius: 999px; letter-spacing: .03em; }
+  .badge-pass { background: #e6f4ea; color: #137333; }
+  .badge-check { background: #fef3c7; color: #92400e; }
+  .badge-na { background: #f1f3f4; color: #5f6368; }
+  .advice td.left { background: var(--warn); padding: .35rem .6rem; border-radius: 4px; }
+  .model-grid { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: flex-start; margin-top: 1rem; }
+  .model-grid img { margin-top: 0; }
   details { margin-top: 1rem; }
-  summary { cursor: pointer; color: var(--accent); }
+  summary { cursor: pointer; color: var(--accent); font-weight: 500; }
   code { font-size: .85rem; overflow-wrap: anywhere; }
 </style>
 </head>
@@ -38,7 +44,7 @@
 {% macro tile(value, label) %}<div><b>{{ value }}</b><span class="muted">{{ label }}</span></div>{% endmacro %}
 {% macro settings(step) %}
 <details>
-  <summary>Settings: preset {{ step.preset }}</summary>
+  <summary>Settings (preset {{ step.preset }})</summary>
   <div class="scroll"><table>
   {% for key, value in step.options.items() %}
     <tr><td><code>{{ key }}</code></td><td class="left"><code>{{ value }}</code></td></tr>
@@ -50,18 +56,18 @@
 <div class="muted">MPRASuite {{ version }}</div>
 
 {% if warnings %}
-<div class="warnings"><b>Please check</b>
+<div class="warnings"><b>Warnings</b>
   <ul>{% for step, warning in warnings %}<li>{{ step }}: {{ warning }}</li>{% endfor %}</ul>
 </div>
 {% endif %}
 
 {% if checks %}
-<h2>{{ {5: "Five", 4: "Four", 3: "Three", 2: "Two"}[checks | length] or "One" }} check{{ "s" if checks | length > 1 }}</h2>
+<h2>QC Summary</h2>
 <div class="scroll"><table class="checks">
-  <tr><th></th><th class="value">This run</th><th></th><th class="left">Normal</th><th></th></tr>
+  <tr><th>Check</th><th class="value">Observed</th><th>Metric</th><th class="left">Expected</th><th>Status</th></tr>
   {% for check in checks %}{% for number in check.numbers %}
   <tr{% if loop.first %} class="first"{% endif %}>{% if loop.first %}<td class="question" rowspan="{{ loop.length + (check.fine is false) }}">{{ check.question }}</td>{% endif %}<td class="value">{{ number.value }}</td><td class="left{% if not number.value %} muted{% endif %}">{{ number.what }}</td>
-  <td class="left normal muted">{{ number.normal }}</td><td class="left verdict">{% if number.fine %}ok{% elif number.fine is false %}<b>look at this</b>{% elif loop.first and check.fine is none %}<span class="muted">not judged</span>{% endif %}</td></tr>
+  <td class="left normal muted">{{ number.normal }}</td><td class="left verdict">{% if number.fine %}<span class="badge badge-pass">PASS</span>{% elif number.fine is false %}<span class="badge badge-check">CHECK</span>{% elif loop.first and check.fine is none %}<span class="badge badge-na">N/A</span>{% endif %}</td></tr>
   {% endfor %}{% if check.fine is false %}<tr class="advice"><td></td><td class="left" colspan="3">{{ check.advice }}</td></tr>{% endif %}
 
   {% endfor %}
@@ -69,68 +75,67 @@
 {% endif %}
 
 {% if match %}
-<h2>Which barcode belongs to which oligo</h2>
+<h2>1. Barcode–Oligo Matching</h2>
 <div class="tiles">
   {{ tile(match.reads.pairs | n, "read pairs") }}
-  {{ tile(match.dictionary.barcodes_assigned | n, "barcodes with one oligo") }}
-  {{ tile((match.dictionary.oligos_covered / match.reference_oligos) | pct, "of oligos have a barcode") }}
-  {% if match_qc %}{{ tile(match_qc.barcodes_per_oligo.median | n, "barcodes per oligo (median)") }}{% endif %}
+  {{ tile(match.dictionary.barcodes_assigned | n, "assigned barcodes") }}
+  {{ tile((match.dictionary.oligos_covered / match.reference_oligos) | pct, "oligos covered") }}
+  {% if match_qc %}{{ tile(match_qc.barcodes_per_oligo.median | n, "median barcodes/oligo") }}{% endif %}
 </div>
-{% if match.reads.cut_by_position %}<p>{{ (match.reads.cut_by_position / match.reads.merged) | pct }} of the merged reads have no recognisable barcode linker. They were cut {{ "where that of the read before was" if match.options.missing_linker == "reuse-previous" else "by position" }} (<code>missing_linker</code>: {{ match.options.missing_linker }}).</p>{% endif %}
-{% if figures.match_qc %}<img alt="Reads kept per step, barcode outcomes, sequence errors, barcodes and reads per oligo, and library complexity" src="data:image/png;base64,{{ figures.match_qc }}">{% endif %}
+{% if match.reads.cut_by_position %}<p>{{ (match.reads.cut_by_position / match.reads.merged) | pct }} of merged reads had no recognizable barcode linker and were cut {{ "using the previous read's position" if match.options.missing_linker == "reuse-previous" else "by position" }} (<code>missing_linker</code>: {{ match.options.missing_linker }}).</p>{% endif %}
+{% if figures.match_qc %}<img alt="Read retention, barcode assignment, alignment errors, oligo coverage, library evenness, and complexity" src="data:image/png;base64,{{ figures.match_qc }}">{% endif %}
 {% if losses %}
-<h3>What happened to the read pairs</h3>
+<h3>Read-pair accounting</h3>
 <div class="scroll"><table>
-  <tr><th></th><th>Read pairs</th><th></th></tr>
+  <tr><th>Stage / outcome</th><th>Read pairs</th><th>Share</th></tr>
   {% for label, n in losses %}
-  <tr><td>{{ label }}{% if label == "Too many errors" %}, more than {{ match.options.max_error | pct0 }} of the oligo{% endif %}</td><td>{{ n | n }}</td><td class="muted">{{ (n / match.reads.pairs) | pct2 if match.reads.pairs else "–" }}</td></tr>
+  <tr><td>{{ label }}{% if label == "Too many errors" %} (&gt;{{ match.options.max_error | pct0 }} of oligo){% endif %}</td><td>{{ n | n }}</td><td class="muted">{{ (n / match.reads.pairs) | pct2 if match.reads.pairs else "–" }}</td></tr>
   {% endfor %}
 </table></div>
-<p class="muted">Not all of these reads are lost. If other reads of the same barcode name an oligo clearly, the barcode is kept, and all of its reads count for it. In the end {{ match.dictionary.reads_assigned | n }}
-read pairs{% if match.reads.pairs %} ({{ (match.dictionary.reads_assigned / match.reads.pairs) | pct }}){% endif %} are in a barcode with an oligo.
-{% if match.options.reproduce_errors %}As in the old programs, a chimeric read counts once for each oligo that a part of it comes from, so that the numbers can add up to more than all read pairs.{% endif %}</p>
+<p class="muted">Rejected reads are still retained if other reads of the same barcode map clearly to an oligo. In total, {{ match.dictionary.reads_assigned | n }}
+read pairs{% if match.reads.pairs %} ({{ (match.dictionary.reads_assigned / match.reads.pairs) | pct }}){% endif %} belong to an assigned barcode.
+{% if match.options.reproduce_errors %}Legacy error-reproduction mode counts chimeric reads once per matching oligo, so totals can exceed 100%.{% endif %}</p>
 {% endif %}
 {% if second_oligos %}
 {% set options = match.options %}
 {% set parents = options.legacy_method and options.attributes %}
 {% set second = match.dictionary.barcodes_assigned + match.dictionary.barcodes_conflicting %}
-<h3>Barcodes that show a second oligo</h3>
+<h3>Multi-oligo barcodes</h3>
 <div class="scroll"><table>
-  <tr><th>Reads of the second oligo, compared with the main one</th><th>Similar to the main oligo</th><th>Similar, both match perfectly</th><th>Different, or none</th></tr>
+  <tr><th>Secondary oligo reads (% of primary)</th><th>Similar to primary</th><th>Similar, both exact</th><th>Different or unmapped</th></tr>
   {% for label, numbers in second_oligos %}
   <tr><td>{{ label }}</td>{% for number in numbers %}<td>{{ number | n }} <span class="muted">{{ (number / second) | pct2 }}</span></td>{% endfor %}</tr>
   {% endfor %}
 </table></div>
-<p class="muted">Percentages are of all barcodes with an oligo. Two oligos are similar if {% if parents %}they are mutants of the same parent{% else %}at most {{ options.similar_within | pct0 }} of their bases differ{% if options.similar_within %}, like the
-alleles of a variant{% endif %}{% endif %}. A barcode keeps its main oligo if no other one has more than {{ options.max_second_share | pct0 }} of its reads (<code>max_second_share</code>){% if parents or not options.legacy_method %}, or
-{{ options.max_similar_share | pct0 }} if the two are similar and do not both match perfectly (<code>max_similar_share</code>){% endif %}. The others are left out, and so are barcodes with equally many reads of two oligos. Higher limits keep more barcodes and more noise.</p>
+<p class="muted">Percentages are of all barcodes with an oligo. Two oligos are similar if {% if parents %}they share a saturation-mutagenesis parent{% else %}at most {{ options.similar_within | pct0 }} of bases differ{% if options.similar_within %} (e.g., variant alleles){% endif %}{% endif %}. A barcode keeps its primary oligo if no secondary oligo exceeds {{ options.max_second_share | pct0 }} of primary reads (<code>max_second_share</code>){% if parents or not options.legacy_method %}, or {{ options.max_similar_share | pct0 }} when similar and not both exact matches (<code>max_similar_share</code>){% endif %}. Ties and barcodes above these limits are marked ambiguous.</p>
 {% endif %}
 {{ settings(match) }}
 {% endif %}
 
 {% if count %}
-<h2>How often each barcode was seen</h2>
+<h2>2. Barcode Counting</h2>
 <div class="tiles">
   {{ tile(count.counted_barcodes | n, "barcodes counted") }}
   {{ tile(count.oligos | n, "oligos") }}
   {{ tile(replicates | length, "replicates") }}
 </div>
 <div class="scroll"><table>
-  <tr><th>Replicate</th><th class="left">Cell type</th><th>Reads</th><th>Counted</th><th>Several oligos</th><th>No good match</th><th>Not in the dictionary</th><th>Barcodes counted</th></tr>
+  <tr><th>Replicate</th><th class="left">Cell type</th><th>Reads</th><th>Assigned</th><th>Ambiguous (&gt;1 oligo)</th><th>High error / unmapped</th><th>Not in dictionary</th><th>Barcodes counted</th></tr>
   {% for r in replicates %}
   <tr><td>{{ r.replicate }}</td><td class="left">{{ r.celltype }}</td><td>{{ r.reads | n }}</td>{% for share in r.fractions %}<td>{{ share | pct }}</td>{% endfor %}<td>{{ r.counted.barcodes | n }}</td></tr>
   {% endfor %}
 </table></div>
-{% if figures.count_qc %}<img alt="Reads by barcode outcome, coverage per oligo and correlation between replicates" src="data:image/png;base64,{{ figures.count_qc }}">{% endif %}
+{% if figures.count_qc %}<img alt="Read assignment, barcodes and reads per oligo, and replicate correlation" src="data:image/png;base64,{{ figures.count_qc }}">{% endif %}
 {{ settings(count) }}
 {% endif %}
 
 {% if model %}
 {% set held_out = model.cell_types.values() | selectattr("active_supported_by_barcodes", "defined") | list %}
-<h2>Activity and allelic skew</h2>
+{% set any_ttest_only = model.cell_types.values() | rejectattr("glm", "defined") | selectattr("ttest", "defined") | list %}
+<h2>3. Activity &amp; Allelic Skew</h2>
 <div class="scroll"><table>
-  <tr><th>Cell type</th><th>Oligos tested</th><th>Active</th>{% if held_out %}<th>supported by the barcodes</th>{% endif %}<th>Variants</th><th>Of these, with an active allele</th>
-  {% for level in ["0.1", "0.05", "0.01"] %}<th>Skewed, FDR {{ level }}</th>{% if held_out %}<th>supported by the barcodes</th>{% endif %}{% endfor %}</tr>
+  <tr><th>Cell type</th><th>Oligos tested</th><th>Active</th>{% if held_out %}<th>Barcode-supported</th>{% endif %}<th>Variants</th><th>With active allele</th>
+  {% for level in ["0.1", "0.05", "0.01"] %}<th>emVars (FDR {{ level }}{% if any_ttest_only %}, t-test{% endif %})</th>{% if held_out %}<th>Barcode-supported</th>{% endif %}{% endfor %}</tr>
   {% for cell, r in model.cell_types.items() %}
   {% set skew = r.glm or r.ttest %}
   <tr><td>{{ cell }}</td><td>{{ r.oligos_tested | n }}</td><td>{{ r.oligos_active | n }}</td>{% if held_out %}<td>{{ r.active_supported_by_barcodes | n if r.active_supported_by_barcodes is defined else "–" }}</td>{% endif %}
@@ -140,42 +145,56 @@ alleles of a variant{% endif %}{% endif %}. A barcode keeps its main oligo if no
   {% else %}{% for _ in range(8 if held_out else 5) %}<td>–</td>{% endfor %}{% endif %}</tr>
   {% endfor %}
 </table></div>
-<p class="muted">Active: adjusted p-value of at most {{ model.options.cutoff }}, in either direction. Skewed: the FDR is that among the
-variants with at least one active allele.
-{% if held_out %}P-values and FDR come from the replicates. These share their barcodes, so that both are too small for a result that hangs on a few of them. Supported by
-the barcodes are results that also reach the same FDR if the error is taken from leaving out one barcode at a time, columns
-<code>padj_holdout</code> and <code>Skew_logFDR_holdout</code>.
+<p class="muted">Active: adjusted p-value ≤ {{ model.options.cutoff }} ({{ model.options.correction or "BH" }}), two-sided. emVars: allelic skew FDR among variants with ≥1 active allele{% if any_ttest_only %} (paired t-test fallback used where NB GLM was disabled){% endif %}.
+{% if held_out %}Barcode-supported calls also meet the same cutoff using leave-one-barcode-out jackknife errors (<code>padj_holdout</code> and <code>Skew_logFDR_holdout</code>).
 {% endif %}
-{% if unstable %}The model did not converge for {{ unstable | n }} {{ "oligo; its estimate is" if unstable == 1 else "oligos; their estimates are" }} less reliable.
-<code>{{ library }}.model.json</code> has the names.{% endif %}</p>
+{% if unstable %}NB GLM fell back to L-BFGS-B for {{ unstable | n }} {{ "oligo" if unstable == 1 else "oligos" }}; see <code>unstable_oligos</code> in <code>{{ library }}.model.json</code>.{% endif %}</p>
+{% if model_plots.normalization or model_plots.replicates %}
+<h3>Normalization &amp; replicate correlation</h3>
+{% if model_plots.normalization %}<img alt="Activity distributions before and after normalization" src="data:image/png;base64,{{ model_plots.normalization }}">{% endif %}
+{% if model_plots.replicates %}<img alt="Replicate correlation matrix on log2 normalized counts" src="data:image/png;base64,{{ model_plots.replicates }}">{% endif %}
+{% endif %}
+{% if model_plots.cells %}
+<h3>Per-cell-type activity &amp; allelic skew</h3>
+{% for cell, imgs in model_plots.cells.items() %}
+{% if model_plots.cells | length > 1 %}
+<details{% if loop.first %} open{% endif %}>
+  <summary>{{ cell }}</summary>
+  {% if imgs.activity %}<img alt="{{ cell }} oligo activity and controls" src="data:image/png;base64,{{ imgs.activity }}">{% endif %}
+  {% if imgs.skew %}<img alt="{{ cell }} allelic skew volcano" src="data:image/png;base64,{{ imgs.skew }}">{% endif %}
+</details>
+{% else %}
+{% if imgs.activity %}<img alt="{{ cell }} oligo activity and controls" src="data:image/png;base64,{{ imgs.activity }}">{% endif %}
+{% if imgs.skew %}<img alt="{{ cell }} allelic skew volcano" src="data:image/png;base64,{{ imgs.skew }}">{% endif %}
+{% endif %}
+{% endfor %}
+{% endif %}
 {{ settings(model) }}
 {% endif %}
 
 {% if methods %}
-<h2>The same counts with other methods</h2>
+<h2>4. Method Comparison</h2>
 <div class="scroll"><table>
-  <tr><th>Cell type</th><th class="left">Question</th><th class="left">Compared with {{ methods.methods[0] }}</th><th>Correlation</th>
-  <th>Called by both</th><th>Only by {{ methods.methods[0] }}</th><th>Only by the other</th></tr>
+  <tr><th>Cell type</th><th class="left">Test</th><th class="left">Compared with {{ methods.methods[0] }}</th><th>Pearson r</th>
+  <th>Called by both</th><th>Only {{ methods.methods[0] }}</th><th>Only other</th></tr>
   {% for cell, kinds in methods.cell_types.items() %}{% for kind, result in kinds.items() %}
   {% for pair in result.pairs if pair.a == methods.methods[0] %}
-  <tr><td>{{ cell }}</td><td class="left">{{ {"activity": "active", "skew": "allelic skew"}[kind] }}, FDR {{ "%g" | format(methods.fdr[kind]) }}</td><td class="left">{{ pair.b }}</td>
+  <tr><td>{{ cell }}</td><td class="left">{{ {"activity": "Activity", "skew": "Allelic skew"}[kind] }}, FDR {{ "%g" | format(methods.fdr[kind]) }}</td><td class="left">{{ pair.b }}</td>
   <td>{{ "–" if pair.pearson_r is none else "%.3f" | format(pair.pearson_r) }}</td>{% if pair.called_by_both is none %}<td colspan="3">no p-values</td>{% else %}<td>{{ pair.called_by_both | n }}</td><td>{{ pair.only_a | n }}</td><td>{{ pair.only_b | n }}</td>{% endif %}</tr>
   {% endfor %}
   {% endfor %}{% endfor %}
 </table></div>
 {% if methods.emvars.values() | select | list %}
 <div class="scroll"><table>
-  <tr><th>Cell type</th>{% for method in methods.methods %}<th>emVars, {{ method }}</th>{% endfor %}</tr>
+  <tr><th>Cell type</th>{% for method in methods.methods %}<th>emVars ({{ method }})</th>{% endfor %}</tr>
   {% for cell, found in methods.emvars.items() if found %}
   <tr><td>{{ cell }}</td>{% for method in methods.methods %}<td>{% if method in found %}{{ found[method].called | n }}{% if found[method].supported is not none %} ({{ found[method].supported | n }}){% endif %}{% else %}–{% endif %}</td>{% endfor %}</tr>
   {% endfor %}
 </table></div>
-<p class="muted">An emVar is a variant with a significant skew of which at least one allele is active, both by the tests of the method itself. In brackets: how many of these the
-barcodes support.</p>
+<p class="muted">An emVar is a variant with ≥1 active allele and significant allelic skew (FDR ≤ 10%), using each method's own tests. Parentheses show barcode-supported calls.</p>
 {% endif %}
-{% if figures.methods %}<img alt="Number of emVars of each method, and activity and allelic skew by each other method against {{ methods.methods[0] }}" src="data:image/png;base64,{{ figures.methods }}">{% endif %}
-<p class="muted">The FDR is computed in the same way for all methods, over all tests of each. The methods agree on the size of effects more than on
-which of them are significant: they judge the noise differently. docs/METHODS.md says how, and how often each one is wrong.</p>
+{% if figures.methods %}<img alt="emVar counts and effect-size scatter plots against {{ methods.methods[0] }}" src="data:image/png;base64,{{ figures.methods }}">{% endif %}
+<p class="muted">BH FDR is computed consistently across each method's tested oligos/variants. Effect sizes correlate closely across methods; differences in call sets reflect variance modeling (see <code>docs/METHODS.md</code>).</p>
 {% endif %}
 </body>
 </html>

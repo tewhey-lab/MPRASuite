@@ -32,8 +32,8 @@ def rows(page):
 def test_every_number_of_the_report():
     page = render("LIB", SUMMARIES, {})
     assert re.findall(r"<b>(.*?)</b><span class=\"muted\">(.*?)</span>", page) == [
-        ("1,234,567", "read pairs"), ("23,456", "barcodes with one oligo"), ("95.0%", "of oligos have a barcode"),
-        ("255", "barcodes per oligo (median)"), ("4,567", "barcodes counted"), ("78", "oligos"), ("2", "replicates")]  # fmt: skip
+        ("1,234,567", "read pairs"), ("23,456", "assigned barcodes"), ("95.0%", "oligos covered"),
+        ("255", "median barcodes/oligo"), ("4,567", "barcodes counted"), ("78", "oligos"), ("2", "replicates")]  # fmt: skip
     for row in (
         ["p1", "DNA", "2,500", "60.0%", "3.2%", "4.8%", "32.0%", "21"],
         ["k1", "K562", "0", "–", "–", "–", "–", "0"],
@@ -42,8 +42,8 @@ def test_every_number_of_the_report():
         ["<code>max_error</code>", "<code>0.05</code>"],
     ):
         assert row in rows(page), row
-    assert "did not converge for 3 oligos; their estimates are less reliable" in page
-    assert "adjusted p-value of at most 0.01" in page
+    assert "NB GLM fell back to L-BFGS-B for 3 oligos" in page
+    assert "adjusted p-value ≤ 0.01" in page
     assert "<li>match: a &lt; b</li>" in page
 
 
@@ -53,26 +53,26 @@ def test_checks_and_lost_read_pairs():
     agreement = {"barcodes": 20, "agreeing_barcodes": 15, "any_two_reads": 0.8, "any_two_clear_reads": 0.9}
     match = STEP | {"reads": reads, "reference_oligos": 80, "dictionary": {"barcodes_assigned": 100, "oligos_covered": 76, "reads_assigned": 860, "agreement": agreement}}
     page = render("LIB", {"match": match}, {})
-    assert "<h2>Two checks</h2>" in page and page.index("Two checks") < page.index("Which barcode belongs to which oligo")
-    table = page[page.index('<table class="checks">'):page.index("Which barcode belongs to which oligo")]
+    assert "<h2>QC Summary</h2>" in page and page.index("QC Summary") < page.index("1. Barcode–Oligo Matching")
+    table = page[page.index('<table class="checks">'):page.index("1. Barcode–Oligo Matching")]
     lines = [[re.sub("<.*?>", "", cell).strip() for cell in re.findall(r"<t[dh].*?</t[dh]>", row, re.DOTALL)] for row in table.split("<tr")[2:]]
-    assert lines == [["Are the read pairs of the dictionary used?", "86.0%", "of the read pairs are in a barcode with an oligo", "at least 85%", "ok"],
-                     ["Do the reads of a barcode name the same oligo?", "80.0%", "of the time, two reads of a barcode both name its main oligo", "", ""],
-                     ["90.0%", "the same without unclear reads, which have too many errors or fit several oligos", "at least 95%", "look at this"],
-                     ["75.0%", "of the barcodes with two reads or more: all reads name the main oligo", "", ""],
-                     ["", "PCR may have joined pieces of different molecules, or the barcodes are shorter than barcode_length says."]]  # fmt: skip
+    assert lines == [["Dictionary read yield", "86.0%", "of read pairs assigned to a barcode with an oligo", "≥ 85%", "PASS"],
+                     ["Within-barcode oligo agreement", "80.0%", "pairwise read agreement (all reads)", "", ""],
+                     ["90.0%", "pairwise read agreement (clear reads only)", "≥ 95%", "CHECK"],
+                     ["75.0%", "of multi-read barcodes with unanimous oligo agreement", "", ""],
+                     ["", "PCR chimeras may have joined molecules, or barcodes may be shorter than barcode_length."]]  # fmt: skip
     assert re.findall(r'rowspan="(\d+)"', table) == ["1", "4"]
     lost = [row for row in rows(page) if len(row) == 3]
     assert lost[1:] == [
         ["Read 1 and read 2 do not merge", "40", "4.00%"], ["No linker found", "3", "0.30%"],
         ["N in the barcode, or barcode or oligo of the wrong length", "17", "1.70%"], ["No alignment to any oligo", "7", "0.70%"],
-        ["Too many errors, more than 5% of the oligo", "80", "8.00%"], ["Fits several oligos equally well", "13", "1.30%"], ["Matches one oligo", "840", "84.00%"]]  # fmt: skip
-    assert "In the end 860\nread pairs (86.0%) are in a barcode with an oligo" in page and "chimeric" not in page
+        ["Too many errors (&gt;5% of oligo)", "80", "8.00%"], ["Fits several oligos equally well", "13", "1.30%"], ["Matches one oligo", "840", "84.00%"]]  # fmt: skip
+    assert "In total, 860\nread pairs (86.0%) belong to an assigned barcode" in page and "chimeric" not in page
     # the old aligner does not tell reads that fit several oligos, and its errors count some reads twice
     old = match | {"options": match["options"] | {"aligner": "minimap2-2.17", "reproduce_errors": True}, "reads": reads | {"ambiguous": 0}}
     page = render("LIB", {"match": old}, {})
-    assert "a chimeric read counts once for each oligo" in page and "Fits several oligos" not in page and "Barcode outside" not in page
-    assert "<h2>One check</h2>" in render("LIB", {"count": SUMMARIES["count"]}, {}) and "check</h2>" not in render("LIB", {"model": SUMMARIES["model"]}, {})
+    assert "counts chimeric reads once per matching oligo" in page and "Fits several oligos" not in page and "Barcode outside" not in page
+    assert "<h2>QC Summary</h2>" in render("LIB", {"count": SUMMARIES["count"]}, {}) and "QC Summary" not in render("LIB", {"model": SUMMARIES["model"]}, {})
 
 
 def test_reads_that_were_cut_by_position():
@@ -80,7 +80,7 @@ def test_reads_that_were_cut_by_position():
     match = SUMMARIES["match"] | {"reads": {"pairs": 1234567, "merged": 1200000, "cut_by_position": 6000},
                                   "options": {"missing_linker": "cut-by-position"}}
     page = render("LIB", {"match": match}, {})
-    assert "0.5% of the merged reads have no recognisable barcode linker" in page and "cut-by-position" in page
+    assert "0.5% of merged reads had no recognizable barcode linker" in page and "cut-by-position" in page
     assert "barcode linker" not in render("LIB", SUMMARIES, {})
 
 
@@ -98,16 +98,16 @@ def test_barcodes_with_a_second_oligo():
                          ["30% to 50%", "16 0.16%", "32 0.32%", "22 0.22%"], ["50% to 99%", "0 0.00%", "0 0.00%", "47 0.47%"], ["as many", "17 0.17%", "0 0.00%", "0 0.00%"]]  # fmt: skip
 
     def rule(page):
-        return " ".join(re.sub("<.*?>", "", page[page.index("Two oligos are similar"):page.index("The others are left out")]).split())
+        return " ".join(re.sub("<.*?>", "", page[page.index("Two oligos are similar"):page.index("Ties and barcodes")]).split())
 
-    keeps = "A barcode keeps its main oligo if no other one has more than 10% of its reads (max_second_share)"
-    alleles = "Two oligos are similar if at most 5% of their bases differ, like the alleles of a variant."
-    unless = "if the two are similar and do not both match perfectly (max_similar_share)."
+    keeps = "A barcode keeps its primary oligo if no secondary oligo exceeds 10% of primary reads (max_second_share)"
+    alleles = "Two oligos are similar if at most 5% of bases differ (e.g., variant alleles)."
+    unless = "when similar and not both exact matches (max_similar_share)."
     assert rule(page()) == rule(page(attributes="mutants.tsv")) == f"{alleles} {keeps}, or 30% {unless}"
     old = {"legacy_method": True, "max_similar_share": 0.5}
     assert rule(page(**old)) == f"{alleles} {keeps}."
-    assert rule(page(**old, attributes="mutants.tsv")) == f"Two oligos are similar if they are mutants of the same parent. {keeps}, or 50% {unless}"
-    assert "second oligo" not in render("LIB", SUMMARIES, {})
+    assert rule(page(**old, attributes="mutants.tsv")) == f"Two oligos are similar if they share a saturation-mutagenesis parent. {keeps}, or 50% {unless}"
+    assert "Multi-oligo barcodes" not in render("LIB", SUMMARIES, {})
 
 
 def test_results_that_the_barcodes_support():
@@ -115,20 +115,22 @@ def test_results_that_the_barcodes_support():
     cells["K562"] |= {"active_supported_by_barcodes": 27}
     cells["K562"]["glm"] = cells["K562"]["glm"] | {"supported_by_barcodes": {"0.1": 6, "0.05": 4, "0.01": 2}}
     page = render("LIB", {"model": SUMMARIES["model"] | {"cell_types": cells}}, {})
-    assert "supported by the barcodes" not in render("LIB", SUMMARIES, {})
+    assert "Barcode-supported" not in render("LIB", SUMMARIES, {})
     header, *found = [row for row in rows(page) if len(row) == 12]
-    assert [i for i, title in enumerate(header) if title == "supported by the barcodes"] == [3, 7, 9, 11]
+    assert [i for i, title in enumerate(header) if title == "Barcode-supported"] == [3, 7, 9, 11]
     assert found == [["K562", "77", "31", "27", "38", "17", "7", "6", "5", "4", "3", "2"], ["HepG2", "75", "29", "–", *["–"] * 8]]
-    assert "reach the same FDR if the error is taken from leaving out one barcode" in page
+    assert "leave-one-barcode-out jackknife errors" in page
 
 
 def test_a_report_of_the_steps_that_ran():
     model = SUMMARIES["model"] | {"unstable_oligos": {"K562_activity": ["o1"]}}
     model["cell_types"] = {"K562": {k: v for k, v in model["cell_types"]["K562"].items() if k != "glm"}}
-    page = render("LIB", {"model": model}, {})
+    page = render("LIB", {"model": model}, {}, model_plots={"normalization": "AA==", "cells": {"K562": {"activity": "BB=="}}})
     assert ["K562", "77", "31", "37", "16", "8", "6", "4"] in rows(page)
-    assert "did not converge for 1 oligo; its estimate is less reliable" in page
-    assert "read pairs" not in page and "barcodes counted" not in page and "Please check" not in page
+    assert "emVars (FDR 0.1, t-test)" in page
+    assert "NB GLM fell back to L-BFGS-B for 1 oligo" in page
+    assert "data:image/png;base64,AA==" in page and "data:image/png;base64,BB==" in page
+    assert "read pairs" not in page and "barcodes counted" not in page and "Warnings" not in page
 
 
 def test_other_methods_in_the_report():
@@ -141,11 +143,11 @@ def test_other_methods_in_the_report():
         "emvars": {"K562": {"MPRAmodel": {"called": 1234, "supported": 600}, "mpralm": {"called": 7, "supported": None}}, "HepG2": {}}}  # fmt: skip
     page = render("LIB", {"model": SUMMARIES["model"], "methods": methods}, {})
     assert [row for row in rows(page) if len(row) == 7][1:] == [
-        ["K562", "active, FDR 0.01", "mpralm", "0.988", "1,111", "22", "33"],
-        ["K562", "active, FDR 0.01", "MPRAnalyze", "–", "44", "55", "66"],
-        ["K562", "allelic skew, FDR 0.1", "mpralm", "0.500", "7", "8", "9"],
+        ["K562", "Activity, FDR 0.01", "mpralm", "0.988", "1,111", "22", "33"],
+        ["K562", "Activity, FDR 0.01", "MPRAnalyze", "–", "44", "55", "66"],
+        ["K562", "Allelic skew, FDR 0.1", "mpralm", "0.500", "7", "8", "9"],
     ]
-    assert [row for row in rows(page) if "emVars, mpralm" in row or "1,234 (600)" in row] == [
-        ["Cell type", "emVars, MPRAmodel", "emVars, mpralm", "emVars, MPRAnalyze"], ["K562", "1,234 (600)", "7", "–"]]  # fmt: skip
+    assert [row for row in rows(page) if "emVars (mpralm)" in row or "1,234 (600)" in row] == [
+        ["Cell type", "emVars (MPRAmodel)", "emVars (mpralm)", "emVars (MPRAnalyze)"], ["K562", "1,234 (600)", "7", "–"]]  # fmt: skip
     assert "emVar" not in render("LIB", {"methods": methods | {"emvars": {"K562": {}}}}, {})
-    assert "with other methods" not in render("LIB", SUMMARIES, {})
+    assert "4. Method Comparison" not in render("LIB", SUMMARIES, {})

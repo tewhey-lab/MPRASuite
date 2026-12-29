@@ -184,7 +184,11 @@ fn stats_paired_t_test<'py>(
         let message = format!("paired_t_test: shapes {:?} and {:?} differ", a.shape(), b.shape());
         return Err(PyValueError::new_err(message));
     }
-    let pairs = a.shape()[1].max(1);
+    let pairs = a.shape()[1];
+    if pairs == 0 {
+        let n = a.shape()[0];
+        return Ok((vec![f64::NAN; n].into_pyarray(py), vec![f64::NAN; n].into_pyarray(py)));
+    }
     let (statistic, pvalue): (Vec<f64>, Vec<f64>) = a
         .as_slice()?
         .chunks(pairs)

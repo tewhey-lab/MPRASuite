@@ -294,3 +294,12 @@ def test_method_without_p_values(exported, tmp_path):
     ]
     assert list(summary["emvars"]["K562"]) == ["MPRAmodel"]
     assert "no p-values" in render("LIB", {"methods": summary}, {})
+
+
+def test_constant_estimates_give_null_correlation_and_valid_json():
+    tests = pd.Series([1, 2, 3, 4], index=["v0", "v1", "v2", "v3"])
+    tables = {"MPRAmodel": results([1.0, 1.0, 1.0, 1.0], [0.5] * 4), "mpralm": results([0.2, 0.4, 0.6, 0.8], [0.5] * 4)}
+    table = agreement.side_by_side(tables, tests, 0.05)
+    found = agreement.agreement(table, tests, 0.05)
+    assert found["pairs"][0]["pearson_r"] is None and found["pairs"][0]["slope_b_to_a"] is None
+    assert json.dumps(found, allow_nan=False)

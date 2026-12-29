@@ -123,8 +123,17 @@ def design_library(rng, variants: int, satmut_positions: int, cells: list[str]):
                 project=project, haplotype=haplotype)
 
     satmut_parent = None
+    used_loci: set[tuple[int, int]] = set()
+
+    def unique_locus() -> tuple[int, int]:
+        while True:
+            locus = (1 + int(rng.randint(22)), 1_000_000 + int(rng.randint(200_000_000)))
+            if locus not in used_loci:
+                used_loci.add(locus)
+                return locus
+
     for i in range(variants):
-        chrom, pos = 1 + rng.randint(22), 1_000_000 + rng.randint(200_000_000)
+        chrom, pos = unique_locus()
         at = 300
         genome = _random_seq(rng, 700)
         if i % 5 == 4:
@@ -160,7 +169,7 @@ def design_library(rng, variants: int, satmut_positions: int, cells: list[str]):
 
     for project, n, mean, sd in ((NEGATIVE, max(20, variants // 5), 0, 0.05), (POSITIVE, max(8, variants // 12), 4, 1)):
         for _ in range(n):
-            chrom, pos = 1 + rng.randint(22), 1_000_000 + rng.randint(200_000_000)
+            chrom, pos = unique_locus()
             name = f"{chrom}:{pos}:NA:NA"
             add(name, _random_seq(rng, OLIGO_LENGTH), rng.normal(mean, sd, len(cells)), SNP=name, chr=chrom,
                 pos=pos, project=project)
@@ -428,8 +437,8 @@ def parse_samples(text: str) -> list[tuple[str, int]]:
             raise ValueError(f"cannot read {part!r} in --samples; write CELLTYPE:REPLICATES, e.g. DNA:3,K562:3")
         samples.append((cell, int(n)))
     names = [cell for cell, _ in samples]
-    if "DNA" not in names or len(names) < 2 or len(set(names)) < len(names):
-        raise ValueError(f"--samples {text!r} must name DNA and at least one cell type, each once")
+    if "DNA" not in names or len(names) < 2 or len({c.lower() for c in names}) < len(names):
+        raise ValueError(f"--samples {text!r} must name DNA and at least one distinct cell type, each once")
     return samples
 
 
@@ -444,8 +453,19 @@ def simulate_library(outdir, seed: int, *, library_id="SIM", reads=20_000, reads
     """Write a library to `outdir` and return the content of its summary file."""
     outdir = Path(outdir)
     groups = parse_samples(samples)
-    if variants < 1 or lanes < 1 or not 0 <= satmut_positions <= OLIGO_LENGTH or read_length < 30:
-        raise ValueError("need --variants >= 1, --lanes >= 1, --satmut-positions within 0-200, --read-length >= 30")
+    if (
+        variants < 1
+        or lanes < 1
+        or not 0 <= satmut_positions <= OLIGO_LENGTH
+        or read_length < 31
+        or reads_per_barcode <= 0
+        or count_depth < 0
+        or rna_only_oligos < 0
+    ):
+        raise ValueError(
+            "need --variants >= 1, --lanes >= 1, --satmut-positions within 0-200, "
+            "--read-length >= 31, --reads-per-barcode > 0, --count-depth >= 0, --rna-only-oligos >= 0"
+        )
     cells = [cell for cell, _ in groups if cell != "DNA"]
     for sub in ("", "counts", "truth"):
         (outdir / sub).mkdir(parents=True, exist_ok=True)
@@ -498,7 +518,7 @@ def simulate_library(outdir, seed: int, *, library_id="SIM", reads=20_000, reads
         "oligo_ids": len(sequences), "reference_sequences": len(reference), "molecules": len(molecules),
         "read_classes": classes, "count_reads": count_reads, "rna_only": sorted(rna_only),
     }
-    (outdir / "truth" / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+    (outdir / "truth" / "summary.json").write_text(json.dumps(summary, indent=2, allow_nan=False) + "\n")
     return summary
 
 
