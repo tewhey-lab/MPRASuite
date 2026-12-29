@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import itertools
-import json
 import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -13,7 +12,7 @@ import click
 import numpy as np
 import pandas as pd
 
-from .. import __version__, deseq, rcompat
+from .. import __version__, deseq, dumps_json, rcompat
 from . import read_summary, read_table
 
 log = logging.getLogger(__name__)
@@ -300,7 +299,7 @@ def compare_methods(model_summary, model_results, others, oligos, variants, outd
         "fdr": level, "cell_types": cells, "emvars": found, "warnings": warnings, "versions": {"mprasuite": __version__},
     }  # fmt: skip
     with rcompat.complete_file(outdir / f"{library}.methods.json") as partial:
-        partial.write_text(json.dumps(summary, indent=2, allow_nan=False) + "\n")
+        partial.write_text(dumps_json(summary))
     if plots:
         figure = plot({(cell, kind): table[~tests[kind].duplicated()] for (cell, kind), table in joined.items()}, level, found)
         for suffix in ("png", "pdf"):

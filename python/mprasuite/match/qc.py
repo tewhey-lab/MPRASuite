@@ -16,7 +16,7 @@ from matplotlib import rc_context
 from matplotlib.figure import Figure
 from matplotlib.ticker import NullLocator
 
-from .. import rcompat
+from .. import dumps_json, rcompat
 from ..checks import BARCODES_OF_BOTH_ALLELES, FEW_EXACT, WELL_READ_BARCODES
 from .cli import STEM
 
@@ -97,7 +97,7 @@ def qc_match(match_dir, library, preseq, attributes, outdir):
         for suffix in ("pdf", "png"):
             figure.savefig(outdir / f"{library}.match_qc.{suffix}", dpi=150)
     with rcompat.complete_file(outdir / f"{library}.match_qc.json") as partial:
-        partial.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
+        partial.write_text(dumps_json(report))
 
 
 def _table(path: Path, names: list[str]) -> pd.DataFrame:

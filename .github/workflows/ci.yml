@@ -157,7 +157,7 @@ jobs:
           name: comparison
           path: |
             ${{ runner.temp }}/methods/RESULTS.md
-            **/nextflow.log
+            ${{ runner.temp }}/methods/**/nextflow.log
           include-hidden-files: true
 
   # All steps next to MPRAsnakeflow. Its conda environments take half an hour, so this runs only when it is started by hand.
@@ -197,5 +197,5 @@ jobs:
           name: snakeflow
           path: |
             ${{ runner.temp }}/snakeflow/RESULTS.md
-            **/nextflow.log
+            ${{ runner.temp }}/snakeflow/**/nextflow.log
           include-hidden-files: true

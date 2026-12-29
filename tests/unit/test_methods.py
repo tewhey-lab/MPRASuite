@@ -303,3 +303,21 @@ def test_constant_estimates_give_null_correlation_and_valid_json():
     found = agreement.agreement(table, tests, 0.05)
     assert found["pairs"][0]["pearson_r"] is None and found["pairs"][0]["slope_b_to_a"] is None
     assert json.dumps(found, allow_nan=False)
+
+
+def test_compare_methods_json_sanitizes_non_finite_values(exported, tmp_path, monkeypatch):
+    """Non-finite floats in compare-methods JSON output become null instead of raising."""
+    real_agreement = agreement.agreement
+
+    def agreement_with_nan(*args, **kwargs):
+        found = real_agreement(*args, **kwargs)
+        if found["pairs"]:
+            found["pairs"][0]["pearson_r"] = float("nan")
+            found["pairs"][0]["slope_b_to_a"] = float("-inf")
+        return found
+
+    monkeypatch.setattr(agreement, "agreement", agreement_with_nan)
+    run(*other_methods(exported, tmp_path))
+    summary = comparison(tmp_path)
+    pair = summary["cell_types"]["K562"]["activity"]["pairs"][0]
+    assert pair["pearson_r"] is None and pair["slope_b_to_a"] is None

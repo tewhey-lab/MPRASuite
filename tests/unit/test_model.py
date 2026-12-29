@@ -1,6 +1,7 @@
 """Data handling of the model stage; the statistics are covered by tests/golden/model."""
 
 import gzip
+import json
 import math
 
 import numpy as np
@@ -665,19 +666,74 @@ def test_bed_table_can_be_read_by_genome_browsers():
 
 
 def test_bed_table_preserves_controls_from_read_attributes(tmp_path):
-    """read_attributes converts 'NA' to None; controls with valid chr/pos and NA ref_allele must stay in the BED."""
+    """read_attributes converts 'NA' to None (v2) or nullable boolean/Int64 (legacy); controls must stay in the BED."""
     rows = [
         ("ctrl1", "3:100:NA:NA", "3", "100", "NA", "NA", "NA", "NA", "fwd", "negCtrl"),
         ("nochr", "NA:100:NA:NA", "NA", "100", "NA", "NA", "NA", "NA", "fwd", "negCtrl"),
         ("var1", "1:50:AT:A", "1", "50", "AT", "A", "ref", "center", "", "GWAS"),
     ]
-    attrs = inputs.read_attributes(write(tmp_path / "attrs.tsv", HEADER, *rows), "negCtrl", "expCtrl", "LIB", False, False)
+    path = write(tmp_path / "attrs.tsv", HEADER, *rows)
+    attrs = inputs.read_attributes(path, "negCtrl", "expCtrl", "LIB", False, False)
     table = attrs.assign(log2FoldChange=0.5, ctrl_mean=10.0, exp_mean=15.0, pvalue=0.01, score=2.0, lfcSE=0.1)
     bed = pipeline.bed_table(table, pipeline.scores_of(table))
     assert bed[["#chr", "start", "stop", "id", "strand"]].values.tolist() == [
         ["chr1", 49, 51, "var1", "."],
         ["chr3", 99, 100, "ctrl1", "+"],
     ]
+    # Legacy type.convert turns all-NA ref_allele/strand into pandas nullable boolean and numeric chr into Int64
+    all_na_rows = [
+        ("o1", "1:100:NA:NA", "1", "100", "NA", "NA", "NA", "NA", "NA", "negCtrl"),
+        ("o2", "2:200:NA:NA", "2", "200", "NA", "NA", "NA", "NA", "NA", "GWAS"),
+    ]
+    legacy_attrs = inputs.read_attributes(write(tmp_path / "legacy.tsv", HEADER, *all_na_rows), "negCtrl", "expCtrl", "LIB", True, False)
+    assert str(legacy_attrs["ref_allele"].dtype) == "boolean"
+    legacy_table = legacy_attrs.assign(log2FoldChange=0.5, ctrl_mean=10.0, exp_mean=15.0, pvalue=0.01, score=2.0, lfcSE=0.1)
+    legacy_bed = pipeline.bed_table(legacy_table, pipeline.scores_of(legacy_table))
+    assert legacy_bed[["#chr", "start", "stop", "id", "strand"]].values.tolist() == [
+        ["chr1", 99, 100, "o1", "."],
+        ["chr2", 199, 200, "o2", "."],
+    ]
+
+
+def test_model_json_sanitizes_non_finite_values(tmp_path, monkeypatch):
+    """Non-finite floats in model.json (e.g. NaN/Inf offsets) become null instead of raising."""
+    real_normalize = pipeline.normalize
+
+    def normalize_with_nan(*args, **kwargs):
+        norm = real_normalize(*args, **kwargs)
+        first = next(iter(norm.offsets))
+        norm.offsets[first] = float("nan")
+        norm.baseline[0] = float("inf")
+        return norm
+
+    monkeypatch.setattr(pipeline, "normalize", normalize_with_nan)
+    counts = pd.DataFrame({
+        "Barcode": [f"BC{i:03d}" for i in range(12)],
+        "Oligo": ["o1", "o1", "o2", "o2", "o3", "o3", "n1", "n1", "n2", "n2", "n3", "n3"],
+        "dna1": [50] * 12, "dna2": [55] * 12, "k1": [60] * 12, "k2": [65] * 12,
+    })
+    counts.to_csv(tmp_path / "counts.tsv", sep="\t", index=False)
+    (tmp_path / "cond.txt").write_text("dna1\tDNA\ndna2\tDNA\nk1\tK562\nk2\tK562\n")
+    attrs = write(tmp_path / "attrs.tsv", HEADER, *[
+        (name, f"1:{100 + i}:NA:NA", "1", str(100 + i), "NA", "NA", "NA", "NA", "fwd", "negCtrl" if name.startswith("n") else "GWAS")
+        for i, name in enumerate(["o1", "o2", "o3", "n1", "n2", "n3"])
+    ])
+    pipeline.run_model(
+        counts=[tmp_path / "counts.tsv"],
+        attributes=attrs,
+        condition=tmp_path / "cond.txt",
+        library="LIB",
+        outdir=tmp_path / "out",
+        neg_ctrl="negCtrl",
+        pos_ctrl="expCtrl",
+        options=presets.options("v2", "model", glm=False),
+        preset="v2",
+        date="20000101",
+        plots=False,
+    )
+    written = json.loads((tmp_path / "out" / "LIB.model.json").read_text())
+    assert written["normalization_offsets"]["K562"] is None
+    assert written["samples"][0]["median_ratio_size_factor"] is None
 
 
 def drawn(ax) -> np.ndarray:

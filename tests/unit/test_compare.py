@@ -485,3 +485,33 @@ def test_a_crash_is_not_mistaken_for_a_difference(monkeypatch):
     monkeypatch.setattr("mprasuite.compare._compare_tables", crash)
     result = run("--kind", "activity", "--expected", DATA / "activity.tsv", "--actual", DATA / "activity.tsv")
     assert result.exit_code == 2 and "defect" in result.stderr
+
+
+def test_bed_table_is_keyed_by_id(tmp_path):
+    """Inserting a BED row on an existing chromosome reports only the inserted id, not shifted rows."""
+    header = "#chr\tstart\tstop\tid\tscore\tstrand\tlog2fc"
+    expected = [header, "chr1\t10\t11\tvar1\t.\t+\t0.5", "chr1\t200\t201\tvar2\t.\t-\t1.2"]
+    actual = [header, "chr1\t10\t11\tvar1\t.\t+\t0.5", "chr1\t50\t51\tnew_ctrl\t.\t+\t0.0", "chr1\t200\t201\tvar2\t.\t-\t1.2"]
+    report = table_report(tmp_path, actual, "table", expected)
+    assert not report["reproduces"]
+    assert report["differences"] == ["1 rows only in actual: new_ctrl"]
+    assert report["rows"]["different"] == 0
+
+
+def test_compare_json_sanitizes_non_finite_values(tmp_path, monkeypatch):
+    """Non-finite floats in a compare report serialize as JSON null rather than raising."""
+    monkeypatch.setattr(
+        "mprasuite.compare.compare_files",
+        lambda *args, **options: {
+            "kind": "activity", "reproduces": True,
+            "rows": {"expected": 1, "actual": 1, "different": 0},
+            "differences": [], "notes": [],
+            "numbers": [{"column": "stat", "max_relative_difference": float("nan"), "median_relative_difference": float("inf")}],
+        },
+    )
+    out = tmp_path / "report.json"
+    result = run("--kind", "activity", "--expected", DATA / "activity.tsv", "--actual", DATA / "activity.tsv", "--json", out)
+    assert result.exit_code == 0
+    written = json.loads(out.read_text())
+    assert written["numbers"][0]["max_relative_difference"] is None
+    assert written["numbers"][0]["median_relative_difference"] is None

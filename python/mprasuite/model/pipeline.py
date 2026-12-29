@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import logging
 import platform
 import shutil
@@ -14,7 +13,7 @@ import numpy as np
 import pandas as pd
 import scipy
 
-from .. import __version__, rcompat
+from .. import __version__, dumps_json, rcompat
 from .activity import Normalization, fit_activity, is_active, is_holdout_supported, measured, normalize
 from .errors import adjusted_score, hold_out
 from .inputs import (
@@ -244,7 +243,7 @@ def run_model(
         "unstable_oligos": unstable,
     }  # fmt: skip
     with rcompat.complete_file(out / f"{library}.model.json") as partial:
-        partial.write_text(json.dumps(summary, indent=2, allow_nan=False) + "\n")
+        partial.write_text(dumps_json(summary))
     return summary
 
 
@@ -348,6 +347,12 @@ def legacy_bed_table(activity: pd.DataFrame) -> pd.DataFrame:
 _MISSING_BED = {"", "-", "NA", "nan", "NaN", "None", "<NA>"}
 
 
+def _bed_text(series: pd.Series, default: str = "") -> tuple[pd.Series, pd.Series]:
+    missing = series.isna()
+    text = series.astype(object).where(~missing, default).astype(str).str.strip()
+    return text, missing
+
+
 def bed_table(activity: pd.DataFrame, scores: pd.DataFrame) -> pd.DataFrame:
     """Activity in BED format, by position. Shows the oligos if their start and stop are among the attributes,
     otherwise the variants. Oligos without a position are left out."""
@@ -355,16 +360,14 @@ def bed_table(activity: pd.DataFrame, scores: pd.DataFrame) -> pd.DataFrame:
         start, stop = (pd.to_numeric(activity[c], errors="coerce") for c in ("start", "stop"))
     else:
         start = pd.to_numeric(activity["pos"], errors="coerce") - 1  # BED counts from 0
-        raw_allele = activity["ref_allele"]
-        allele = raw_allele.fillna("").astype(str).str.strip()
-        length = allele.str.len().where(~raw_allele.isna() & ~allele.isin(_MISSING_BED), 1)
+        allele, allele_missing = _bed_text(activity["ref_allele"])
+        length = allele.str.len().where(~allele_missing & ~allele.isin(_MISSING_BED), 1)
         stop = start + length
-    raw_strand = activity["strand"]
-    strand = raw_strand.replace({"fwd": "+", "rev": "-"}).fillna(".").astype(str).str.strip()
-    strand = strand.where(~raw_strand.isna() & ~strand.isin(_MISSING_BED - {"-"}), ".")
-    raw_chr = activity["chr"]
-    chr_text = raw_chr.fillna("").astype(str).str.strip()
-    valid_chr = ~raw_chr.isna() & ~chr_text.isin(_MISSING_BED)
+    strand, strand_missing = _bed_text(activity["strand"], ".")
+    strand = strand.replace({"fwd": "+", "rev": "-"})
+    strand = strand.where(~strand_missing & ~strand.isin(_MISSING_BED - {"-"}), ".")
+    chr_text, chr_missing = _bed_text(activity["chr"])
+    valid_chr = ~chr_missing & ~chr_text.isin(_MISSING_BED)
     chromosome = chr_text.where(chr_text.str.startswith("chr"), "chr" + chr_text)
     table = pd.DataFrame(
         {"#chr": chromosome, "start": start, "stop": stop, "id": activity["ID"], "score": ".", "strand": strand,

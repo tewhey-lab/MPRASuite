@@ -7,7 +7,7 @@ from pathlib import Path
 
 import click
 
-from .. import __version__, presets, rcompat
+from .. import __version__, dumps_json, presets, rcompat
 
 STEM = "{id}.merged.match.enh.mapped.barcode.ct"
 
@@ -183,7 +183,7 @@ def match(reads1, reads2, reference, attributes, library, outdir, preset, thread
         **summary,
     }
     with rcompat.complete_file(outdir / f"{library}.match.json") as partial:
-        partial.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
+        partial.write_text(dumps_json(report))
     d = summary["dictionary"]
     click.echo(
         f"{library}: {summary['reads']['pairs']:,} pairs, {d['barcodes']:,} barcodes, "

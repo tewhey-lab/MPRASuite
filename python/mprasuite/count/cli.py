@@ -9,7 +9,7 @@ from pathlib import Path
 
 import click
 
-from .. import __version__, _native, presets, rcompat
+from .. import __version__, _native, dumps_json, presets, rcompat
 from .samples import Sample, read_samples
 from .stats import log_text, stats_text
 
@@ -40,7 +40,7 @@ def preset_options(preset: str, overrides: dict) -> dict:
 
 def write_json(path: Path, content: dict) -> None:
     with rcompat.complete_file(path) as partial:
-        partial.write_text(json.dumps(content, indent=2, allow_nan=False) + "\n")
+        partial.write_text(dumps_json(content))
 
 
 @click.command("count-barcodes")

@@ -30,6 +30,8 @@ from statistics import median
 
 import click
 
+from . import dumps_json
+
 DICTIONARY_FIELDS = ("barcode", "oligos", "counts", "reads", "flag", "oligo_flags", "error", "cigar", "tag", "position")
 _PER_OLIGO = (1, 2, 5, 6, 7, 8, 9)  # comma-separated lists, one value per oligo, all in the same order
 
@@ -436,7 +438,7 @@ def _compare_tables(kind, expected, actual, *, rtol, unstable, unstable_rtol, at
     if e_header != a_header:
         differences.append(_column_difference(e_header, a_header))
     columns = [name for name in e_header if name in a_header]
-    key = "ID" if kind in NUMBERS else e_header[0]
+    key = "ID" if kind in NUMBERS else ("id" if "id" in columns else e_header[0])
     if key not in columns:
         raise CompareError(f"both files need the column {key}; {actual} has {', '.join(a_header)}")
     if kind in NUMBERS and not set(columns) & set(NUMBERS[kind]):
@@ -602,7 +604,7 @@ def compare(kind, expected, actual, json_path, **options):
             traceback.print_exc()
         report = {"kind": kind, "expected": str(expected), "actual": str(actual), "reproduces": False, "error": str(error)}
     if json_path:
-        json_path.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
+        json_path.write_text(dumps_json(report))
     if "error" in report:
         click.echo(f"error: {report['error']}", err=True)
         sys.exit(2)

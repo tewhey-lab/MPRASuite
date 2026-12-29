@@ -18,12 +18,13 @@ asking for more reads does not change the oligos.
 from __future__ import annotations
 
 import gzip
-import json
 from contextlib import ExitStack
 from pathlib import Path
 
 import click
 import numpy as np
+
+from . import dumps_json
 
 BARCODE_LINKER = "TCTAGA"
 LINKER = BARCODE_LINKER + "GGTTCGTCGACGCGATCGCAGGAGCCGC" + "AGTG"
@@ -518,7 +519,7 @@ def simulate_library(outdir, seed: int, *, library_id="SIM", reads=20_000, reads
         "oligo_ids": len(sequences), "reference_sequences": len(reference), "molecules": len(molecules),
         "read_classes": classes, "count_reads": count_reads, "rna_only": sorted(rna_only),
     }
-    (outdir / "truth" / "summary.json").write_text(json.dumps(summary, indent=2, allow_nan=False) + "\n")
+    (outdir / "truth" / "summary.json").write_text(dumps_json(summary))
     return summary
 
 
