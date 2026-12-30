@@ -4,6 +4,7 @@ How the results of MPRASuite compare with those of [mpralm](https://doi.org/10.1
 [MPRAnalyze](https://doi.org/10.1186/s13059-019-1787-z), and of [MPRAsnakeflow](https://doi.org/10.1101/gr.281462.125), the pipeline of the IGVF
 consortium. The numbers are from OL26, a plasmid library with 27,000 pairs of alleles, a median of 244 barcodes per oligo, and one to
 two reads per barcode and replicate, and for the comparison with genetics from OL41 and OL42. [TESTING.md](TESTING.md#comparison-with-other-methods) says how to repeat the comparisons.
+[STATISTICS.md](STATISTICS.md) describes each test itself — the model behind it, its null hypothesis, and what it can and cannot see.
 
 ## In short
 

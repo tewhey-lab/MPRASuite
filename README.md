@@ -73,6 +73,7 @@ Pass `--mpralm` and/or `--mpranalyze` to run the Bioconductor `mpra` (`mpralm`) 
 | [docs/USAGE.md](docs/USAGE.md) | Inputs, samplesheet format, parameters, outputs, QC checks, and cluster setup |
 | [docs/MIGRATION.md](docs/MIGRATION.md) | Translating legacy Cromwell/WDL configs, scripts, and outputs to v2 |
 | [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) | Release presets, bug fixes, ENCODE reproduction benchmarks, and v2 changes |
+| [docs/STATISTICS.md](docs/STATISTICS.md) | Every statistical test in detail: activity, allelic skew, normalisation, multiple testing, the barcode hold-out, and how `mpralm` and `MPRAnalyze` differ |
 | [docs/METHODS.md](docs/METHODS.md) | Benchmarks against `mpralm`, `MPRAnalyze`, and `MPRAsnakeflow` |
 | [docs/AUDIT.md](docs/AUDIT.md) | Step-by-step audit of bugs and bottlenecks in the v1 pipeline |
 | [docs/TESTING.md](docs/TESTING.md) | Test tiers, adding regression tests, and pipeline-to-pipeline comparison |

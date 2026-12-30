@@ -454,6 +454,9 @@ The ranges come from these numbers, and should be looked at again when there are
 
 ### Activity
 
+The columns are listed here; [STATISTICS.md](STATISTICS.md) describes the test behind each of them in detail, and how `mpralm` and
+`MPRAnalyze` answer the same questions.
+
 `<id>_<cell>_<date>.out` has one row per oligo: the columns of the attributes, then
 
 | column | |
@@ -496,6 +499,9 @@ RNA replicates, and their numbers may differ. `--paired false` compares the alle
 
 The t-test table has `LogSkew_SE` instead of `Skew_SE`, and no `skewStat` or hold-out. Its p-values do not see the noise of the DNA, although `LogSkew_SE`, the error of
 the difference of the two activities, covers it. It needs a mean of 10 normalised reads for each allele.
+
+[STATISTICS.md](STATISTICS.md#variant-effect-the-negative-binomial-glm) has the design of each test, why the estimate and the error come from different fits, and which
+rows each FDR is adjusted over.
 
 ### How much a result depends on single barcodes
 
