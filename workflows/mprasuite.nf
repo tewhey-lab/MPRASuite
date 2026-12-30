@@ -5,6 +5,7 @@ include { COUNT_BARCODES } from '../modules/local/count_barcodes'
 include { COUNT_COMPILE } from '../modules/local/count_compile'
 include { QC_COUNT } from '../modules/local/qc_count'
 include { MODEL } from '../modules/local/model'
+include { BARCODE_MODEL } from '../modules/local/barcode_model'
 include { REPORT } from '../modules/local/report'
 include { OTHER_METHODS } from '../subworkflows/local/other_methods'
 
@@ -14,6 +15,7 @@ workflow MPRASUITE {
     options     // mprasuite command -> its options
     preseq      // true to run preseq
     methods     // those of mpralm and mpranalyze that are to analyse the counts besides the model
+    barcode_model  // true to also run the barcode model, which is CPU-hours a dataset
 
     main:
     libraries = channel.fromList(plan)
@@ -62,6 +64,16 @@ workflow MPRASUITE {
     )
     model_inputs = tables.join(modelled.map { library -> [library.id, library.attributes] })
     MODEL(model_inputs, options.model)
+    // The dictionary gives each barcode its class; a library counted from a ready-made table has none,
+    // and then the model puts every barcode in one class and says so.
+    if (barcode_model) {
+        BARCODE_MODEL(
+            model_inputs.join(dictionaries, remainder: true)
+                .filter { entry -> entry[1] }
+                .map { id, counts, condition, attributes, dictionary -> [id, counts, condition, attributes, dictionary ?: []] },
+            options['barcode-model'],
+        )
+    }
     comparison = channel.empty()
     if (methods) {
         OTHER_METHODS(model_inputs, MODEL.out.json, MODEL.out.results, methods, options)

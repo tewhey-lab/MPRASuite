@@ -139,8 +139,9 @@ def test_controls_that_are_not_at_zero_are_reported(tmp_path, attributes):
             "--no-glm", "--no-plots")  # fmt: skip
         warnings = json.loads((tmp_path / "LIB.model.json").read_text())["warnings"]
         message = r"K562: the negative controls are not at zero, their median log2 fold change is \+0\.\d\d"
-        assert len(warnings) == 2 and "without attributes" in warnings[0]
-        assert re.fullmatch(message + hint, warnings[1])
+        assert "without attributes" in warnings[0]
+        # a third warning may follow it: controls that are not at zero are also more often called active
+        assert any(re.fullmatch(message + hint, text) for text in warnings[1:])
 
 
 def test_activities_are_those_of_the_legacy_model(same_offsets):
@@ -237,12 +238,24 @@ def test_one_bonferroni_factor(same_offsets):
 
 
 def test_correction_and_cutoff_apply_to_the_glm(tmp_path, attributes):
-    run(tmp_path, attributes, "--correction", "BF", "--cutoff", "0.05", "--no-plots", "--no-ttest")
+    run(tmp_path, attributes, "--correction", "BF", "--cutoff", "0.05", "--activity-fold", "0", "--no-plots", "--no-ttest")
     table = read(tmp_path, "K562_emVAR_glm_paired")
     active = (table[["A_logPadj_BF", "B_logPadj_BF"]] >= -np.log10(0.05)).any(axis=1)
     assert (table["Skew_logFDR_act"].notna() == (active & table["Skew_logP"].notna())).all()
     assert active.sum() < (table[["A_logPadj_BH", "B_logPadj_BH"]] >= -np.log10(0.05)).any(axis=1).sum()
     assert not list((tmp_path / "results").glob("*ttest*"))
+
+
+def test_the_fold_floor_applies_to_the_glm(tmp_path, attributes):
+    """Both conditions on the same allele, and fewer pairs enter the FDR among the active ones than without the floor."""
+    run(tmp_path, attributes, "--activity-fold", "1", "--no-plots", "--no-ttest")
+    table = read(tmp_path, "K562_emVAR_glm_paired")
+    cutoff = -np.log10(0.01)
+    expected = ((table[["A_logPadj_BH", "B_logPadj_BH"]].to_numpy() >= cutoff)
+                & (np.abs(table[["A_log2FC", "B_log2FC"]].to_numpy()) >= 1)).any(axis=1)  # repression counts too  # fmt: skip
+    assert (table["Skew_logFDR_act"].notna() == (expected & table["Skew_logP"].notna())).all()
+    without = (table[["A_logPadj_BH", "B_logPadj_BH"]] >= cutoff).any(axis=1)
+    assert 0 < expected.sum() < without.sum()
 
 
 def k562_skew(library, counts, *, paired=False, legacy=None, errors=False, cutoff=0.01):
@@ -421,10 +434,12 @@ def test_sets_of_barcodes_that_differ(tmp_path, per_allele, dominating, of_refer
                   "haplotype": "ref"}).to_csv(tmp_path / "attributes.tsv", sep="\t", index=False)  # fmt: skip
 
     def results(counts):
+        # no floor on the fold change: this test is about what the hold-out sees that the replicates do not, and these
+        # simulated oligos have activities around half a doubling, so the floor would decide which pairs are counted
         result = CliRunner().invoke(model, [
             "--counts", str(tmp_path / counts), "--attributes", str(tmp_path / "attributes.tsv"), "--condition",
             str(tmp_path / "condition.txt"), "--id", "LIB", "--outdir", str(tmp_path / "out"), "--date", "20000101",
-            "--no-plots"])  # fmt: skip
+            "--activity-fold", "0", "--no-plots"])  # fmt: skip
         assert result.exit_code == 0, result.output
         summary = json.loads((tmp_path / "out/LIB.model.json").read_text())
         assert any("not given by barcode" in w for w in summary["warnings"]) == (counts == "by_oligo.tsv")

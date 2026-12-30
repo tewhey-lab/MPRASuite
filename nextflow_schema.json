@@ -134,6 +134,12 @@
                     "default": false,
                     "description": "Also analyse the counts with mpralm, and compare the results with those of the model."
                 },
+                "mpralm_min_dna": {
+                    "type": "integer",
+                    "default": 10,
+                    "minimum": 0,
+                    "description": "Smallest plasmid count, in every plasmid replicate that mpralm uses, of an oligo it is given. 0 passes every oligo with an RNA read."
+                },
                 "mpranalyze": {
                     "type": "boolean",
                     "default": false,
@@ -153,6 +159,17 @@
                     "default": "separate",
                     "enum": ["separate", "summed"],
                     "description": "RNA replicates in the skew test of MPRAnalyze. summed: added up, so that a barcode counts once."
+                },
+                "barcode_model": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Also model every single barcode: more precise effect sizes, p-values calibrated on the data itself, and a dominant barcode bounded inside the likelihood. Hours of CPU for a dataset the model step does in seconds. Needs barcode-level counts and the numba extra."
+                },
+                "barcode_model_prior": {
+                    "type": "boolean",
+                    "default": false,
+                    "commands": { "barcode-model": ["--prior", ""] },
+                    "description": "With --barcode_model, also give skews shrunk by a prior learned from the data. For estimation only: the p-values stay the likelihood-ratio ones."
                 },
                 "help": {
                     "type": "boolean",
@@ -393,6 +410,12 @@
                     "enum": ["BH", "BF"],
                     "commands": { "model": "--correction" },
                     "description": "Multiple testing correction used with --cutoff: Benjamini-Hochberg or Bonferroni."
+                },
+                "activity_fold": {
+                    "type": "number",
+                    "minimum": 0,
+                    "commands": { "model": "--activity-fold" },
+                    "description": "Smallest |log2 fold change| of an active oligo, asked of the same allele as --cutoff. 0 turns the floor off, as in the presets of earlier releases."
                 },
                 "ttest": {
                     "type": "boolean",

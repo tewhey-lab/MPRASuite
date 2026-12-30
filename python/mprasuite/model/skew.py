@@ -177,11 +177,18 @@ def allele_activity(pairs: Pairs, activity: pd.DataFrame, tests: float, legacy: 
     return pd.DataFrame(out)
 
 
-def _active(alleles: pd.DataFrame, correction: str, cutoff: float, strict: bool = False) -> np.ndarray:
-    """Pairs with at least one active allele; only these enter the second FDR (`Skew_logFDR_act`)."""
+def _active(alleles: pd.DataFrame, correction: str, cutoff: float, fold: float = 0.0, strict: bool = False) -> np.ndarray:
+    """Pairs with at least one active allele; only these enter the second FDR (`Skew_logFDR_act`).
+
+    An allele is active if its adjusted activity p-value reaches the cutoff and, where `fold` is given, its activity is
+    at least that many doublings in either direction. Both conditions are asked of the same allele, as in `is_active`.
+    """
     threshold = -rcompat.log10([cutoff])[0]
     scores = alleles[[f"A_logPadj_{correction}", f"B_logPadj_{correction}"]].to_numpy()
-    return ((scores > threshold) if strict else (scores >= threshold)).any(axis=1)
+    passed = (scores > threshold) if strict else (scores >= threshold)
+    if fold > 0:  # NaN fails the comparison, as it fails the one on the scores
+        passed = passed & (np.abs(alleles[["A_log2FC", "B_log2FC"]].to_numpy()) >= fold)
+    return passed.any(axis=1)
 
 
 def ttest_table(
@@ -193,6 +200,7 @@ def ttest_table(
     *,
     correction: str,
     cutoff: float,
+    fold: float = 0.0,
     legacy: bool,
     errors: bool = False,
 ) -> pd.DataFrame:
@@ -223,7 +231,7 @@ def ttest_table(
     out["Skew_logP"] = -rcompat.log10(p)
     if legacy:  # legacy: an untested variant looked like one without skew
         out["Skew_logP"] = out["Skew_logP"].fillna(0.0)
-    active = _active(alleles, correction, cutoff) & ~np.isnan(p)
+    active = _active(alleles, correction, cutoff, fold) & ~np.isnan(p)
     out["Skew_logFDR"] = log_fdr(p[tested])[place]
     out["Skew_logFDR_act"] = log_fdr(p[tested], active[tested])[place]
     return out
@@ -241,6 +249,7 @@ def glm_table(
     holdout: Holdout | None = None,
     correction: str,
     cutoff: float,
+    fold: float = 0.0,
     warn: Callable,
     threads: int = 0,
 ) -> tuple[pd.DataFrame, np.ndarray]:
@@ -281,7 +290,7 @@ def glm_table(
         left = [both.left_of(result.lfc), both.se, holdout_score, adjusted_score(p, holdout_score)]
 
     alleles = allele_activity(pairs, activity, len(pairs.distinct(np.arange(len(pairs.table)))[0]), legacy=False)
-    active = _active(alleles.iloc[tested], correction, cutoff)
+    active = _active(alleles.iloc[tested], correction, cutoff, fold)
     out = pd.concat([pairs.table, alleles], axis=1)
     out.insert(0, "ID", out.pop("ID"))
     for column, values in (

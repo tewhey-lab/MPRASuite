@@ -13,6 +13,8 @@ dependencies = ["numpy>=1.26", "pandas>=2.1", "scipy>=1.11", "matplotlib>=3.8", 
 
 [project.optional-dependencies]
 test = ["pytest>=8", "pytest-xdist", "hypothesis"]
+# only `mprasuite barcode-model` needs these; the shipped activity and skew tests do not
+barcode-model = ["numba>=0.59"]
 
 [project.scripts]
 mprasuite = "mprasuite.cli:run"
@@ -30,3 +32,9 @@ markers = ["legacy: needs the legacy container", "slow: takes more than a few se
 line-length = 110
 src = ["python"]
 exclude = ["legacy", "tests/legacy/frozen", "rust"]
+
+[tool.ruff.lint.per-file-ignores]
+# molecules.py and pairs.py are moved unchanged from the validated prototype in methods/, so that the two
+# can be diffed line for line; the published benchmark only holds while the arithmetic matches. Tidying
+# them is a separate step, to be made with tests/golden/barcode green before and after.
+"python/mprasuite/barcode/molecules.py" = ["PLR1730"]

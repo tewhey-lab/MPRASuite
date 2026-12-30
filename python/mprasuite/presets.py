@@ -73,6 +73,10 @@ _MODEL_V2 = {
     "method": "ss",
     "cutoff": 0.01,
     "correction": "BH",
+    # An allele counts as active only from this many doublings, in either direction, as well as the cutoff. With the
+    # p-value alone, 0.4% to 55% of the negative controls of the libraries measured are active; at one doubling, 0.2%
+    # to 6.7%. 0 turns the floor off, which is what every earlier release did.
+    "activity_fold": 1.0,
     "ttest": True,
     "glm": True,
     "glm_design": "interaction",   # ~ material + allele + material:allele
@@ -82,7 +86,7 @@ _MODEL_V2 = {
     "legacy_method": False,        # True: the statistics of MPRAmodel.R
     "reproduce_errors": False,     # True: also its errors
 }
-_MODEL_LEGACY = {**_MODEL_V2, "paired": False, "legacy_method": True}
+_MODEL_LEGACY = {**_MODEL_V2, "paired": False, "legacy_method": True, "activity_fold": 0.0}
 # MPRAmodel v1.0.3.0: ~ material + material:allele with size factors fixed at 1
 _MODEL_1030 = {
     **_MODEL_LEGACY,

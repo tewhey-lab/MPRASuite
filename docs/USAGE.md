@@ -175,9 +175,12 @@ different steps: one with `counts` and `condition` is only modelled and needs no
 | `--publish_dir_mode` | `copy` | `copy`, `link` or `symlink`; with `symlink` the results vanish with the work directory |
 | `--preseq` | `false` | also estimate how many barcodes deeper sequencing would find |
 | `--mpralm` | `false` | also analyse the counts with mpralm, see [Other methods](#other-methods) |
+| `--mpralm_min_dna` | `10` | smallest plasmid count, in every plasmid replicate that mpralm uses, of an oligo it is given. `0` passes every oligo with an RNA read |
 | `--mpranalyze` | `false` | also analyse the counts with MPRAnalyze |
 | `--mpranalyze_pools` | `10` | groups into which the barcodes of each oligo are added up for MPRAnalyze. 0: every barcode on its own, which takes a minute for each variant with 100 barcodes per allele, and three quarters of an hour with 300 |
 | `--mpranalyze_replicates` | `separate` | RNA replicates in the skew test of MPRAnalyze. `summed`: added up, so that a barcode counts once; variants with fewer than 20 barcodes for the alternative allele have no p-value then |
+| `--barcode_model` | `false` | also model every single barcode, see [The barcode model](#the-barcode-model). More precise effect sizes and p-values calibrated on the data itself, at hours of CPU for the first cell type of a library. Needs barcode-level counts and `pip install 'mprasuite[barcode-model]'` |
+| `--barcode_model_prior` | `false` | with `--barcode_model`, also give skews shrunk by a prior learned from the data. For estimation only: the p-values stay the likelihood-ratio ones |
 | `--help` | `false` | print the parameters and stop |
 
 ### Presets
@@ -253,6 +256,7 @@ value in `v2`.
 | `--method` | ss | normalisation: `ss` summit shift, `ssn` summit shift of the negative controls, `ro` remove outliers, `nc` negative controls, `mn` median of ratios |
 | `--cutoff` | 0.01 | largest adjusted p-value of an active oligo |
 | `--correction` | BH | correction for `--cutoff`: `BH` or `BF` |
+| `--activity_fold` | 1 | smallest &#124;log2 fold change&#124; of an active oligo, in either direction, asked of the same oligo as `--cutoff`. `0` turns the floor off, as in every preset of an earlier release |
 | `--ttest` | true | also test allelic skew with a paired t-test, for comparison with earlier results |
 | `--glm` | true | test allelic skew with a negative binomial model |
 | `--paired` | true | compare the two alleles within each replicate in that model, and add `_paired` to the file name, see [allelic skew](#allelic-skew) |
@@ -473,8 +477,11 @@ mutagenesis, normalise with `--method ssn`; the summary warns if the controls ar
 RNA has no activity, NA.
 
 `padj` says whether an oligo differs from zero at all. Tests with hundreds of barcodes find even changes of 15%, which many
-negative controls have too. **Combine it with a smallest fold change**, for example two-fold, and look at how many of your
-negative controls pass.
+negative controls have too, so an oligo must also reach `--activity_fold`, two-fold by default, in either direction. In the fourteen
+datasets measured, the p-value alone calls 0.4% to 55% of the negative controls active; with the floor it is 0.0% to 6.1%, and the share
+of positive controls called falls only from a median of 88% to 80%. The summary reports `negative_controls_active` for every cell type,
+and the run warns if more than a tenth of them are active: **look at that number for your own library** before trusting either threshold.
+`--activity_fold 0` turns the floor off, which is what the presets of earlier releases do.
 
 ### Allelic skew
 
@@ -558,6 +565,40 @@ emVars of each method, and how many of them the barcodes support.
 
 MPRAnalyze takes most of the time: about one CPU second per variant, or a quarter of an hour with 32 CPUs for each cell type of a library
 with 27,000 variants.
+
+### The barcode model
+
+`--barcode_model` adds a second, much slower analysis that works from a likelihood for every single barcode rather than from the counts summed
+over an oligo. [STATISTICS.md](STATISTICS.md#the-barcode-model) describes it and what it is worth; in short it gives effect sizes a fifth to a
+quarter more precise in active elements, p-values that are calibrated on the dataset itself, and bounded influence for a dominant barcode, and it
+does **not** rank functional variants much better. It is off by default, and no default of the model step changes when it is on.
+
+It needs three things. Barcode-level counts: the table with `Barcode` and `Oligo` columns that the count step writes, not the oligo-level one. A
+dictionary, which the pipeline passes on automatically when it has one; without it every barcode goes into a single class and the model says so in
+a warning, costing the accuracy that comes from knowing which barcodes are thin. And numba, which is not installed with the package:
+
+    pip install 'mprasuite[barcode-model]'     # or: conda install -c conda-forge numba
+
+The cost is the learning of the noise, which is hours of CPU for the first cell type of a library. It is cached in the process's `fits/` directory
+and keyed by library, so the plasmid half is learned once and every later cell type reuses it; fitting every oligo and variant afterwards is a
+couple of minutes even for 14 million barcodes. The process has its own resource label, `process_barcode_model` in `conf/base.config`, asking for
+32 CPUs and 24 hours; raise `time` there for a very large library.
+
+Results go to `results/<id>_<cell>_emVAR_barcode_<date>.out` and `<id>_<cell>_activity_barcode_<date>.out`, with `<id>.barcode_model.json`
+beside them. The variant table carries the same column names as the model's own, so the two can be compared directly, with three differences:
+
+* There are no `_holdout` columns. A hold-out asks what a skew does without its most important barcode; the barcode model answers that inside the
+  likelihood instead, by giving every barcode a learned chance of sitting on the wrong oligo and an effect of its own. Its two random halves are
+  reported as `Log2Skew_half0` and `Log2Skew_half1`, which is a different question and is named differently on purpose.
+* `plasmid_difference` is the difference in abundance between the two alleles' barcodes. The model assumes the two are nearly equally abundant,
+  which is where most of its precision comes from and is also the one assumption that can hurt: for a variant whose pools really differ by 0.3 log2
+  or more the p-value is too small. This column is how such variants are found.
+* With `--barcode_model_prior`, `Log2Skew_shrunk` and its standard error, `Skew_lfdr` (the chance there is no skew at all), `Skew_lfsr` (the chance
+  the sign is wrong) and `Skew_below25`/`Skew_below50`. These are for estimation only: the p-values stay the likelihood-ratio ones, so that the same
+  test is applied to every variant.
+
+The summary reports both calibration factors, which are measured on the dataset and not assumed: the self-test factor by activity, and the variance
+between replicates. Read them. A self-test factor far from 1, or a `dictionary_hits` well under 1, means the model is describing the data badly.
 
 ### Stability
 

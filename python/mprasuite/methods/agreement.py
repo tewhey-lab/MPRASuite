@@ -69,27 +69,34 @@ def _fdr(p: pd.Series, tests: pd.Series, correction: str = "BH") -> pd.Series:
     return pd.Series(fdr, tests.index).groupby(tests).transform("max")
 
 
-def side_by_side(tables: Mapping[str, pd.DataFrame], tests: pd.Series, level: float) -> pd.DataFrame:
+def _called(fdr: pd.Series, size: pd.Series, level: float, fold: float) -> pd.Series:
+    """Tests that a method calls: its FDR reaches `level` and, where `fold` is given, its estimate that many doublings."""
+    passed = fdr <= level
+    return passed & (size.abs() >= fold) if fold > 0 else passed
+
+
+def side_by_side(tables: Mapping[str, pd.DataFrame], tests: pd.Series, level: float, fold: float = 0.0) -> pd.DataFrame:
     """One line per ID, with estimate, FDR and verdict of each method.
 
     `tests` says which test an ID belongs to: several names can stand for the same oligos. A test counts once for the FDR,
-    which is computed over all tests of the method in the same way for all."""
+    which is computed over all tests of the method in the same way for all. `fold`, for activity, is the smallest |log2 fold
+    change| of a call, asked of every method alike, so that `called_by` means what the model's own `oligos_active` means."""
     joined = {}
     for method, table in tables.items():
         table = table.reindex(tests.index)
         joined |= {f"{method}_log2": table["estimate"], f"{method}_se": table["se"], f"{method}_p": table["pvalue"],
                    f"{method}_FDR": _fdr(table["pvalue"], tests)}  # fmt: skip
     out = pd.DataFrame(joined, index=tests.index)
-    called = pd.DataFrame({method: out[f"{method}_FDR"] <= level for method in tables})
+    called = pd.DataFrame({method: _called(out[f"{method}_FDR"], out[f"{method}_log2"], level, fold) for method in tables})
     out["called_by"] = called.apply(lambda row: ",".join(m for m, yes in row.items() if yes) or "none", axis=1)
     return out
 
 
-def agreement(table: pd.DataFrame, tests: pd.Series, level: float) -> dict:
+def agreement(table: pd.DataFrame, tests: pd.Series, level: float, fold: float = 0.0) -> dict:
     """How many each method calls, and how far each two of them agree. No numbers of calls for a method that gave no p-value at all."""
     table = table[~tests.duplicated()]
     methods = [c.removesuffix("_FDR") for c in table if c.endswith("_FDR")]
-    called = {m: (table[f"{m}_FDR"] <= level).to_numpy() for m in methods}
+    called = {m: _called(table[f"{m}_FDR"], table[f"{m}_log2"], level, fold).to_numpy() for m in methods}
     tested = {m: int(table[f"{m}_FDR"].notna().sum()) for m in methods}
     pairs = []
     for a, b in itertools.combinations(methods, 2):
@@ -118,17 +125,24 @@ def fdr_of_active(
     alleles: pd.DataFrame,
     level: float,
     correction: str = "BH",
+    effects: Mapping[str, Mapping[str, pd.Series]] | None = None,
+    fold: float = 0.0,
 ) -> pd.DataFrame:
     """The FDR of the skew among the variants with an active allele, by variant and method; NaN for the others. As the column Skew_logFDR_act of the model.
 
     Both by the p-values of the method itself: {method: {"activity": by oligo, "skew": by variant}}. An oligo is active up to an adjusted p-value of `level`
-    under `correction`. `alleles` has the oligos `ref` and `alt` of each variant, with the names of `tests["activity"]`. Methods without p-values for one of the two are left out."""
+    under `correction` and, where `fold` is given, with an activity of at least that many doublings: `effects` holds those, laid out like `pvalues`. The same
+    rule for every method, so that what differs between the columns is the test and not the gate; a method without an activity estimate keeps the p-value alone.
+    `alleles` has the oligos `ref` and `alt` of each variant, with the names of `tests["activity"]`. Methods without p-values for one of the two are left out."""
     out, variants = {}, tests["skew"].index
     ref, alt = (alleles[allele].reindex(variants) for allele in ("ref", "alt"))
     for method, p in pvalues.items():
         if {"activity", "skew"} - p.keys() or not all(values.notna().any() for values in p.values()):
             continue
-        active = (_fdr(p["activity"], tests["activity"], correction) <= level).groupby(tests["activity"]).any()
+        passed = _fdr(p["activity"], tests["activity"], correction) <= level
+        if fold > 0 and (size := (effects or {}).get(method, {}).get("activity")) is not None:
+            passed &= size.reindex(passed.index).abs() >= fold
+        active = passed.groupby(tests["activity"]).any()
         either = np.logical_or(*(active.reindex(allele, fill_value=False).to_numpy() for allele in (ref, alt)))
         out[method] = _fdr(p["skew"].reindex(variants).where(either), tests["skew"])
     return pd.DataFrame(out, index=variants)
@@ -275,11 +289,13 @@ def compare_methods(model_summary, model_results, others, oligos, variants, outd
     try:
         model = read_summary(model_summary)
         level = {"activity": model["options"]["cutoff"], "skew": SKEW_FDR}
+        # the floor on the effect applies to activity only; a skew is called on its FDR alone, as before
+        fold = {"activity": float(model["options"].get("activity_fold", 0.0)), "skew": 0.0}
         tests = rows_of_the_model(model, model_results, {
             "activity": read_table(oligos, dtype=str).set_index("ID")["oligo"],
             "skew": read_table(variants, dtype=str).set_index("ID")["variant"],
         })  # fmt: skip
-        joined = join(model, model_results, others, tests, level)
+        joined = join(model, model_results, others, tests, level, fold)
         alleles = read_table(variants, dtype=str).set_index("ID")
         found = {cell: with_active_allele(model, model_results, joined, cell, tests, alleles, level["activity"]) for cell in model["cell_types"]}
     except (ValueError, OSError) as exc:
@@ -289,7 +305,7 @@ def compare_methods(model_summary, model_results, others, oligos, variants, outd
     cells = {cell: {} for cell, _ in joined}
     for (cell, kind), table in joined.items():
         rcompat.write_table(outdir / f"{library}_{cell}_{kind}_methods.tsv", table.reset_index())
-        cells[cell][kind] = agreement(table, tests[kind], level[kind])
+        cells[cell][kind] = agreement(table, tests[kind], level[kind], fold[kind])
     known = {method for kinds in cells.values() for result in kinds.values() for method in result["tested"]}
     warnings = [text for cell, kinds in cells.items() for kind, result in kinds.items() for text in missing_results(result["tested"], kind, cell)]
     for text in warnings:
@@ -328,9 +344,12 @@ def with_active_allele(model: Mapping, results: Path, joined: Mapping, cell: str
     if "skew" not in own or (cell, "skew") not in joined:
         return {}
     pvalues = {OWN: {kind: table["pvalue"] for kind, table in own.items()}}
+    effects = {OWN: {kind: table["estimate"] for kind, table in own.items()}}
     for method in OTHERS.values():
         pvalues[method] = {kind: joined[cell, kind][f"{method}_p"] for kind in ("activity", "skew") if f"{method}_p" in joined.get((cell, kind), ())}
-    fdr = fdr_of_active(pvalues, tests, alleles, level, correction=model["options"].get("correction", "BH"))
+        effects[method] = {kind: joined[cell, kind][f"{method}_log2"] for kind in ("activity", "skew") if f"{method}_log2" in joined.get((cell, kind), ())}
+    fdr = fdr_of_active(pvalues, tests, alleles, level, correction=model["options"].get("correction", "BH"),
+                        effects=effects, fold=float(model["options"].get("activity_fold", 0.0)))  # fmt: skip
     table = joined[cell, "skew"]
     for column in [c for c in table if c.endswith("_FDR")]:
         table.insert(table.columns.get_loc(column) + 1, f"{column}_act", fdr.get(column.removesuffix("_FDR"), np.nan))
@@ -340,7 +359,7 @@ def with_active_allele(model: Mapping, results: Path, joined: Mapping, cell: str
     return emvars(fdr, own["skew"]["fdr_holdout"])
 
 
-def join(model: Mapping, results: Path, others: Path, tests: Mapping, level: Mapping) -> dict[tuple[str, str], pd.DataFrame]:
+def join(model: Mapping, results: Path, others: Path, tests: Mapping, level: Mapping, fold: Mapping) -> dict[tuple[str, str], pd.DataFrame]:
     """The table of `side_by_side` for every cell type and question that another method has answered."""
     joined = {}
     for cell in model["cell_types"]:
@@ -350,7 +369,7 @@ def join(model: Mapping, results: Path, others: Path, tests: Mapping, level: Map
             tables |= {name: read_other(others, model["id"], cell, method, kind) for method, name in OTHERS.items()}
             tables = {name: table for name, table in tables.items() if table is not None}
             if tables.keys() - {OWN}:
-                joined[cell, kind.name] = side_by_side(tables, tests[kind.name], level[kind.name])
+                joined[cell, kind.name] = side_by_side(tables, tests[kind.name], level[kind.name], fold[kind.name])
     if not joined:
         raise ValueError(f"no tables of mpralm or MPRAnalyze for {model['id']} in {others}")
     return joined

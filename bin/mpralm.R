@@ -3,7 +3,7 @@
 # `mprasuite export`. Needs nothing but that package.
 #
 #   mpralm.R --samples OL26_K562.samples.tsv --sums OL26_K562.sums.tsv.gz --oligos OL26.oligos.tsv.gz \
-#            --variants OL26.variants.tsv.gz --prefix OL26_K562
+#            --variants OL26.variants.tsv.gz --prefix OL26_K562 [--min-dna 10]
 
 arguments <- commandArgs(trailingOnly = TRUE)
 if (identical(arguments, "--version")) {
@@ -12,7 +12,12 @@ if (identical(arguments, "--version")) {
 }
 given <- setNames(as.list(arguments[c(FALSE, TRUE)]), sub("^--", "", arguments[c(TRUE, FALSE)]))
 needed <- c("samples", "sums", "oligos", "variants", "prefix")
-if (length(arguments) %% 2 || !setequal(names(given), needed)) stop("usage: mpralm.R ", paste0("--", needed, " VALUE", collapse = " "))
+optional <- c("min-dna")
+if (length(arguments) %% 2 || length(setdiff(needed, names(given))) || length(setdiff(names(given), c(needed, optional))))
+    stop("usage: mpralm.R ", paste0("--", needed, " VALUE", collapse = " "), " [--min-dna 10]")
+# Smallest plasmid count, in every plasmid replicate that is used, of an oligo that mpralm gets.
+min_dna <- if (is.null(given[["min-dna"]])) 10 else suppressWarnings(as.numeric(given[["min-dna"]]))
+if (is.na(min_dna) || min_dna < 0) stop("--min-dna must be a non-negative number, not ", given[["min-dna"]])
 suppressPackageStartupMessages(library(mpra))
 
 read <- function(path) {
@@ -25,11 +30,22 @@ oligos <- read(given$oligos)
 variants <- read(given$variants)
 
 # mpralm models the ratio of RNA to DNA in each replicate. Plasmid and RNA replicates do not belong together, so they are paired by
-# number: that way the differences between the plasmid replicates count as well. If there are more of one kind, plasmid replicates are
-# added up, or serve several RNA replicates.
+# number: that way the differences between the plasmid replicates count as well. MPRASet needs one plasmid column per RNA column, so
+# where there are more plasmid replicates the surplus is left out, and where there are fewer they serve several RNA replicates.
 dna <- samples$replicate[samples$material == "DNA"]
 rna <- samples$replicate[samples$material == "RNA"]
 replicates <- length(rna)
+if (length(dna) > replicates) {
+    # Adding the surplus up instead would leave one column resting on half the plasmid depth of the others, while the model treats
+    # the columns as exchangeable. So drop them: the replicates with the fewest detected barcodes, ties and missing counts by the
+    # order of the file, which keeps a run reproducible. Plasmid depth is the cheapest thing to lose.
+    quality <- if ("detected_barcodes" %in% names(samples)) suppressWarnings(as.numeric(samples$detected_barcodes[match(dna, samples$replicate)])) else NA_real_
+    if (length(quality) != length(dna) || anyNA(quality)) quality <- rev(seq_along(dna))
+    left_out <- dna[order(quality, seq_along(dna))][seq_len(length(dna) - replicates)]
+    message("mpralm: ", length(left_out), " plasmid replicate(s) left out for a 1:1 pairing with ", replicates,
+            " RNA replicate(s): ", paste(left_out, collapse = ", "))
+    dna <- setdiff(dna, left_out)
+}
 if (length(dna) < replicates) {
     message("mpralm: ", length(dna), " DNA replicate(s) reused across ", replicates, " RNA replicates; plasmid variance may be underestimated.")
 }
@@ -40,8 +56,10 @@ sum_cols <- function(columns) {
     if (is.null(dim(m))) matrix(m, nrow = nrow(sums), ncol = length(columns)) else m
 }
 counts <- list(DNA = sum_cols(partner), RNA = sum_cols(as.list(rna)))
-# Few plasmid reads in any replicate make the ratio useless. Apply the >= 10 filter symmetrically to each DNA replicate.
-measured <- rowSums(sums[dna] >= 10) == length(dna) & rowSums(counts$RNA) > 0
+# Few plasmid reads in any replicate make the ratio useless: an oligo with none has a log ratio of log2(RNA + 1) with nothing
+# subtracted. The filter is on the replicates that are kept, and leaving elements in would also bend the lowess curve that sets
+# the precision weights of the elements that stay.
+measured <- rowSums(sums[dna] >= min_dna) == length(dna) & rowSums(counts$RNA) > 0
 
 # The size factors of MPRAmodel, so that an activity of 0 means the same: that of most oligos, not the average of the library
 depth <- setNames(samples$size_factor, samples$replicate)
@@ -79,7 +97,7 @@ save <- function(ids, result, name, kind) {
     invisible(file.rename(part, path))  # nobody finds a table that is half written
 }
 
-message(sum(measured), " of ", length(measured), " oligos have 10 plasmid reads or more in every replicate. mpralm gets these.")
+message(sum(measured), " of ", length(measured), " oligos have ", min_dna, " plasmid read(s) or more in every replicate that is used. mpralm gets these.")
 activity <- estimate(dna[measured, , drop = FALSE], rna[measured, , drop = FALSE], matrix(1, replicates, 1), 1)
 save(oligos$ID, activity[match(oligos$oligo, rownames(dna)[measured]), ], "log2FoldChange", "activity")
 

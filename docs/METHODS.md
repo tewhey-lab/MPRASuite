@@ -147,6 +147,10 @@ A shorter list has fewer false calls with any method. If every method calls as m
 | MPRAnalyze | 9,503 | 7,873 | 6,648 | 6,622 | 3,786 |
 | correlation of the activities with those of `v2`: mpralm; MPRAnalyze | 1.00; 1.00 | 1.00; 0.99 | 0.99; 0.99 | 1.00; 0.99 | 0.91; 0.92 |
 
+Every number on this page was measured before version 2 asked an active oligo to reach two-fold as well as the cutoff (`--activity_fold`, default 1). They are therefore the counts with
+`--activity_fold 0`, and with the default both the activity counts and the emVar counts of `v2` are smaller — [STATISTICS.md](STATISTICS.md#activity) has what the floor costs and buys. The
+comparison itself is unaffected, because the floor is applied to every method alike in the comparison tables.
+
 An *emVar* is a variant with a significant skew of which at least one allele is active, both by the tests of the method itself. The FDR of the skew is then that among the variants
 with an active allele, as in `Skew_logFDR_act`:
 
@@ -270,5 +274,9 @@ false, in `v2` as well, and less than a tenth of the supported ones. The directi
 * To compare with published results of mpralm or MPRAnalyze, run them with the options above, and look at the effects first. If a variant is significant in one method
   only, look at its barcodes.
 * Counts of MPRAsnakeflow and MPRASuite can be used for each other, if all barcodes are kept.
+* When the size of an effect matters — comparing two libraries, or measuring how much a variant does rather than whether it does anything —
+  `--barcode_model` is the option worth its cost: a fifth to a quarter less error on skews in active elements, and p-values calibrated on the
+  dataset. It does not put functional variants in a better order, so for ranking alone it is not worth the CPU hours.
+  [STATISTICS.md](STATISTICS.md#the-barcode-model) has the model, the measurements and the assumptions that can break it.
 
 All of this comes from plasmid libraries. Lentiviral ones, with more reads per barcode and DNA from the same cells, were not tried.

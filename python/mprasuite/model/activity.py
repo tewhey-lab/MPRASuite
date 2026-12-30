@@ -81,10 +81,18 @@ def separate_fits(counts: np.ndarray, size_factors: np.ndarray, samples: Samples
     return wald(rna.lfc - dna.lfc, np.sqrt(rna.se**2 + dna.se**2)), rna_optimised | dna_optimised
 
 
-def is_active(activity: pd.DataFrame, correction: str, cutoff: float) -> pd.Series:
-    """Oligos with an adjusted p-value up to the cutoff."""
+def is_active(activity: pd.DataFrame, correction: str, cutoff: float, fold: float = 0.0) -> pd.Series:
+    """Oligos with an adjusted p-value up to the cutoff and, if `fold` is given, an activity of at least that many
+    doublings in either direction.
+
+    The p-value alone answers "is this different from zero at all", which hundreds of barcodes can resolve for a change
+    of 15%: in the libraries measured it calls 0.4% to 55% of the negative controls active. A floor of one (two-fold)
+    leaves 0.2% to 6.7% of them, and costs a median of 9 points of the positive controls. `fold` of 0 turns it off,
+    which is what every preset of an earlier release does.
+    """
     p = activity["pvalue"]
-    return (activity["padj"] if correction == "BH" else p * p.notna().sum()) <= cutoff
+    passed = (activity["padj"] if correction == "BH" else p * p.notna().sum()) <= cutoff
+    return passed & (activity["log2FoldChange"].abs() >= fold) if fold > 0 else passed
 
 
 def is_holdout_supported(activity: pd.DataFrame, correction: str, cutoff: float) -> pd.Series:

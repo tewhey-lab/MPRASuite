@@ -20,6 +20,7 @@ COMMANDS = {
     "count-barcodes": "mprasuite.count.cli:count_barcodes",
     "count-compile": "mprasuite.count.cli:count_compile",
     "model": "mprasuite.model.cli:model",
+    "barcode-model": "mprasuite.barcode.cli:barcode_model",
     "compare": "mprasuite.compare:compare",
     "simulate": "mprasuite.simulate:simulate",
     "qc-match": "mprasuite.match.qc:qc_match",

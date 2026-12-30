@@ -85,6 +85,7 @@ def legacy_glm_table(
     design: str,
     correction: str,
     cutoff: float,
+    fold: float = 0.0,
     detected_oligos: int,
     warn: Callable,
     errors: bool = False,
@@ -150,7 +151,7 @@ def legacy_glm_table(
     score = -rcompat.log10(p)
     out["Skew_logP"], out["Skew_logFDR"] = score[place], log_fdr(p)[place]
     # the cutoff itself was not significant, and the p-values went through a logarithm and back
-    active = _active(alleles.iloc[tested], "BH" if errors else correction, cutoff, strict=True)  # error: --correction was ignored
+    active = _active(alleles.iloc[tested], "BH" if errors else correction, cutoff, fold, strict=True)  # error: --correction was ignored
     out["Skew_logFDR_act"] = log_fdr(np.array([10.0**-value for value in score.tolist()]), active & ~np.isnan(p))[place]
     by_id = rcompat.order(out["ID"])
     return out.iloc[by_id].reset_index(drop=True), optimised[place][by_id]

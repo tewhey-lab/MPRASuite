@@ -37,6 +37,10 @@ SKEW_FDR_LEVELS = (0.1, 0.05, 0.01)  # counted in the summary; the tables hold t
 # Median log2 fold change of the negative controls that calls for a warning. It was below 0.25 in all cell types of
 # OL26, OL31 and OL50, except for OL50 with method "ss": most of its oligos are active, which moved it to -1.1.
 MAX_CONTROL_MEDIAN = 0.5
+# Share of the negative controls that may be called active before the run says so. With the default cutoff and a floor
+# of one doubling it was 0% to 5.7% in the fourteen datasets measured (OL26, OL41, OL42, their pooled K562 library,
+# OL12 and OLJR); without the floor it reached 55%.
+MAX_CONTROL_SHARE = 0.10
 
 
 @dataclass(frozen=True)
@@ -175,12 +179,22 @@ def run_model(
             hint = "" if method in ("ssn", "nc") else "; if most oligos of the library are active, use method 'ssn'"
             warn(f"{cell}: the negative controls are not at zero, their median log2 fold change is "
                  f"{control_median:+.2f}{hint}")  # fmt: skip
-        active = is_active(table, options["correction"], options["cutoff"])
+        fold = options["activity_fold"]
+        active = is_active(table, options["correction"], options["cutoff"], fold)
         cells[cell] = {"oligos_tested": int(table["pvalue"].notna().sum()), "oligos_active": int(active.sum())}
+        # what the activity call lets through where nothing should be active: the number to look at before trusting a cutoff.
+        # On the reported table, not on `negative`, which indexes the rows of the count matrix instead of the IDs.
+        if (controls := int((table["ctrl_exp"] == neg_ctrl).sum())):
+            cells[cell] |= {"negative_controls": controls,
+                            "negative_controls_active": int((active & (table["ctrl_exp"] == neg_ctrl)).sum())}  # fmt: skip
+            share = cells[cell]["negative_controls_active"] / controls
+            if share > MAX_CONTROL_SHARE:
+                warn(f"{cell}: {share:.0%} of the {controls} negative controls are active. Raise --activity-fold "
+                     f"(now {fold:g}) or lower --cutoff; see docs/STATISTICS.md")  # fmt: skip
         if not legacy and table["padj_holdout"].notna().any():
             supported = active & is_holdout_supported(table, options["correction"], options["cutoff"])
             cells[cell]["active_supported_by_barcodes"] = int(supported.sum())
-        limits = {"correction": options["correction"], "cutoff": options["cutoff"]}
+        limits = {"correction": options["correction"], "cutoff": options["cutoff"], "fold": fold}
         skew, unstable_variants = None, set()
         if allelic:
             unstable_variants.update(pairs.table.loc[pairs.touching(cell_unstable), "ID"])
@@ -216,7 +230,7 @@ def run_model(
         from .plots import plot_all  # matplotlib is slow to import
 
         plot_all(out / "plots", f"{library}_{date}", activities, tables, normalized, samples, norm, negative,
-                 neg_ctrl, pos_ctrl, options["correction"], options["cutoff"])  # fmt: skip
+                 neg_ctrl, pos_ctrl, options["correction"], options["cutoff"], options["activity_fold"])  # fmt: skip
 
     summary = {
         "id": library,
@@ -266,9 +280,9 @@ def _check_cell_types(cell_types, exclude, offsets, method) -> None:
 
 
 def load_library(
-    samples, counts, attributes, neg_ctrl, pos_ctrl, library, legacy, errors, barcodes=False
+    samples, counts, attributes, neg_ctrl, pos_ctrl, library, legacy, errors, barcodes=False, texts=False
 ) -> Library:
-    data = read_counts(counts, samples, barcodes)
+    data = read_counts(counts, samples, barcodes, texts)
     table = read_attributes(attributes, neg_ctrl, pos_ctrl, library, legacy, errors)
     with named(", ".join(map(str, counts))):
         row_ids = expand_ids(data.oligos)

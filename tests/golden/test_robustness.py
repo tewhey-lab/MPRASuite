@@ -184,6 +184,11 @@ CASES = {
     "report": (["--inputs", ".", "--id", "SIM"], {"SIM.match.json": ["is empty", "has only one line"]}, "*.html"),
 }
 NO_INPUT = {"simulate"}
+# The simulated library here has about six barcodes for each oligo. The barcode model needs thirty before it
+# can learn the noise of the experiment, so its undamaged run would fail for a reason of its own and these
+# cases would say nothing. Its damaged inputs are covered in tests/unit/test_barcode.py, on a library drawn
+# large enough, and its arithmetic in tests/golden/barcode/.
+ELSEWHERE = {"barcode-model"}
 
 # Defects that these tests have found and that are not repaired yet. The tests of a repaired one fail with
 # XPASS(strict): then remove it here. {(command, file, damage): what happens}
@@ -191,7 +196,7 @@ KNOWN_DEFECTS = {}
 
 
 def test_every_command_is_covered():
-    assert set(CASES) | NO_INPUT == set(COMMANDS)
+    assert set(CASES) | NO_INPUT | ELSEWHERE == set(COMMANDS)
 
 
 @pytest.fixture(scope="module")

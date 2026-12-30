@@ -113,6 +113,7 @@ def activity_plot(
     neg_ctrl: str,
     pos_ctrl: str,
     correction: str = "BH",
+    fold: float = 0.0,
 ) -> Figure:
     """Activity against DNA count: active oligos on the left, controls on the right."""
     tested = table["log2FoldChange"].notna()
@@ -146,13 +147,15 @@ def activity_plot(
             ax.scatter(x[mask], y[mask], s=size, color=color, alpha=alpha, linewidths=0,
                        label=f"{label} ({mask.sum():,})")  # fmt: skip
         ax.axhline(0, color=MUTED, linewidth=1, dashes=(6, 4))
-        ax.axhline(1, color="#cccccc", linewidth=0.8, linestyle=":")
+        for line in {1.0} | ({fold, -fold} if fold > 0 else set()):  # the floor on both sides, and the two-fold mark
+            ax.axhline(line, color="#cccccc", linewidth=0.8, linestyle=":")
         ax.set_xscale("log")
         _labels(ax, "Mean normalized DNA count", "Activity: log2(RNA / DNA)")
         _legend(ax, columns=2)
     metric = "BH FDR" if correction == "BH" else "Bonferroni p"
+    floor = f", |log2FC| ≥ {fold:g}" if fold > 0 else ""
     omitted = f"; {absent:,} with 0 DNA omitted" if absent else ""
-    _title(axes[0, 0], f"{cell}: oligo activity", f"{metric} ≤ {cutoff:g}{omitted}", lines=3)
+    _title(axes[0, 0], f"{cell}: oligo activity", f"{metric} ≤ {cutoff:g}{floor}{omitted}", lines=3)
     _title(axes[0, 1], f"{cell}: controls", f"{absent:,} with 0 DNA omitted" if absent else "", lines=3)
     return figure
 
@@ -267,13 +270,14 @@ def plot_all(
     pos_ctrl: str,
     correction: str,
     cutoff: float,
+    fold: float = 0.0,
 ) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     normalization_plot(activity, norm, negative).savefig(folder / f"{prefix}_normalization.png")
     replicate_plot(normalized, samples).savefig(folder / f"{prefix}_replicates.png")
     for cell, (table, skew) in tables.items():
-        active = is_active(table, correction, cutoff)
-        figure = activity_plot(table, active, cell, cutoff, neg_ctrl, pos_ctrl, correction=correction)
+        active = is_active(table, correction, cutoff, fold)
+        figure = activity_plot(table, active, cell, cutoff, neg_ctrl, pos_ctrl, correction=correction, fold=fold)
         figure.savefig(folder / f"{prefix}_activity_{cell}.png")
         if skew is not None:
             skew_plot(skew, cell).savefig(folder / f"{prefix}_skew_{cell}.png")

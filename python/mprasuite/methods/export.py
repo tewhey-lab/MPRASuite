@@ -5,7 +5,7 @@ cell type K562:
 
     OL26.oligos.tsv.gz          every oligo ID, and the row of the counts that it belongs to; oligos of identical sequence share one
     OL26.variants.tsv.gz        every variant ID, the number of its test, and the rows of its two alleles
-    OL26_K562.samples.tsv       the replicates of plasmid and cell type, and their size factors
+    OL26_K562.samples.tsv       the replicates of plasmid and cell type, their size factors and their detected barcodes
     OL26_K562.sums.tsv.gz       counts of each row, summed over its barcodes, for mpralm
     OL26_K562.pools.tsv.gz      counts of each row, summed over groups of its barcodes, for MPRAnalyze
 """
@@ -117,6 +117,8 @@ def export(counts, attributes, condition, library, outdir, model_summary, by_bar
         _write(outdir / f"{library}.oligos.tsv.gz", oligos)
         _write(outdir / f"{library}.variants.tsv.gz", variants)
         size_factors = {sample["name"]: sample["size_factor"] for sample in summary["samples"]}
+        # mpralm needs one plasmid column per RNA column and drops the surplus; this says which to keep
+        detected = {sample["name"]: sample.get("detected_barcodes") for sample in summary["samples"]}
         rows = pd.DataFrame({"oligo": data.counts.oligos, "control": data.rows_with(data.attributes["ctrl_exp"] == neg_ctrl)})
         for cell in summary["cell_types"]:
             columns = [i for group in (PLASMID, cell) for i in samples.columns(group)]
@@ -128,6 +130,7 @@ def export(counts, attributes, condition, library, outdir, model_summary, by_bar
                 "replicate": names,
                 "material": ["DNA" if samples.cells[i] == PLASMID else "RNA" for i in columns],
                 "size_factor": [size_factors[name] for name in names],
+                "detected_barcodes": [detected.get(name) for name in names],
             }))  # fmt: skip
             sums = pd.DataFrame(data.counts.matrix[:, columns], columns=names)
             _write(outdir / f"{library}_{cell}.sums.tsv.gz", pd.concat([rows, sums], axis=1))

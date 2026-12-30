@@ -25,6 +25,7 @@ and [COMPATIBILITY.md](COMPATIBILITY.md) what each preset of an earlier release 
 * [The hold-out: leaving out one barcode at a time](#the-hold-out-leaving-out-one-barcode-at-a-time)
 * [mpralm](#mpralm)
 * [MPRAnalyze](#mpranalyze)
+* [The barcode model](#the-barcode-model)
 * [Side by side](#side-by-side)
 
 ## What is being tested
@@ -125,14 +126,21 @@ the oligo's activity equals 0 on the scale that the normalisation set.
 **Adjustment.** `padj` is Benjamini-Hochberg over every oligo in this cell type that has a p-value. `--cutoff` (default 0.01) is the
 threshold, and `--correction` chooses `BH` (default) or `BF`, plain Bonferroni over the same oligos.
 
+**The floor on the effect.** `--activity-fold` (default 1, that is two-fold) is the smallest `|log2FoldChange|` of an oligo that counts as
+active, asked of the same oligo as the cutoff. It matters more than the correction does. Across fourteen datasets — OL26 in five cell
+types, OL41 and OL42 in three each, their pooled K562 library, OL12 and OLJR — the p-value alone calls 0.4% to 55.4% of the negative
+controls active, median 33.6%; with a floor of one doubling that becomes 0.0% to 6.1%, median 4.2%, while the share of positive controls
+called falls only from a median of 88.1% to 79.7%. The floor applies in both directions, so an element that halves expression is active.
+`--activity-fold 0` turns it off, which is what every preset of an earlier release does, so nothing about reproducing a release changes.
+
 **Missing values.** An oligo without a read in either the plasmid or the RNA has no fold change: `log2FoldChange`, `lfcSE`, `stat` and
 `pvalue` are all NA. (DESeq2's contrast rule would instead give such an oligo a fold change of 0 and a p-value of 1, which reads as a
 confident "no effect"; under `--reproduce_errors` that behaviour comes back, because the released tables have it.)
 
 **A caution.** With hundreds of barcodes per oligo the test has enough power to resolve a 15% change, and many negative controls have one.
-`padj` answers "is this different from zero at all", not "is this interesting". Combine it with a smallest fold change of your own
-choosing, and check how many of your negative controls pass it. The pipeline deliberately does not impose such a threshold, because the
-right one depends on the library.
+`padj` answers "is this different from zero at all", not "is this interesting", which is what the floor above is for. The summary reports
+`negative_controls` and `negative_controls_active` for every cell type, and the run warns when more than a tenth of them come out active:
+that is the number to look at before trusting a threshold in your own library.
 
 ## Activity, the method of earlier releases
 
@@ -269,18 +277,19 @@ the bottom.
 
 An emVar is a variant with a significant skew of which at least one allele is active. The pipeline's own rule, as implemented:
 
-* **active**: `A_logPadj_BH` or `B_logPadj_BH` at least `-log10(--cutoff)`, that is a BH-adjusted activity p-value of at most 0.01 by
-  default, on either allele. **There is no fold-change requirement.** With `--correction BF` the Bonferroni columns are used instead, and
-  because their factor is the number of variant tests rather than the number of oligos, the gate is then looser here than the same cutoff
-  applied to the activity table would be.
+* **active**: on the same allele, `A_logPadj_BH` or `B_logPadj_BH` at least `-log10(--cutoff)` — a BH-adjusted activity p-value of at most
+  0.01 by default — **and** `|A_log2FC|` or `|B_log2FC|` at least `--activity-fold`, two-fold by default. With `--correction BF` the
+  Bonferroni columns are used instead, and because their factor is the number of variant tests rather than the number of oligos, that part
+  of the gate is then looser here than the same cutoff applied to the activity table would be.
 * **skew**: `Skew_logFDR_act` at least 1, an FDR of 10% among the variants with an active allele.
 * **recommended for follow-up**: additionally `Skew_logFDR_holdout` at least 1, see the next section.
 
-Two things to know when comparing an emVar list with a published one. Many published analyses add a minimum fold change to the activity
-gate, often two-fold, which removes the many small but very certain activities that hundreds of barcodes make significant; and some adjust
-the skew FDR over all tested pairs rather than over the active ones, which is `Skew_logFDR` here, not `Skew_logFDR_act`. Either difference
-changes the emVar list more than the choice of skew test does. Whether this pipeline should require two-fold activity by default is open;
-at present it does not, and the fold change is in the table for you to threshold.
+The floor is new in version 2 and is the part of the gate that does the work; the section on activity above has what it costs and what it
+buys. Every preset of an earlier release sets it to 0, so emVar lists reproduced from a release are unaffected.
+
+One more thing to know when comparing an emVar list with a published one: analyses differ in whether the skew FDR is taken over all tested
+pairs or over the active ones, which is `Skew_logFDR` here against `Skew_logFDR_act`. That difference changes the list more than the choice
+of skew test does.
 
 The same caution applies when comparing *methods*: an emVar call is an activity call and a skew call, so letting each method use its own
 activity test compares the activity tests, not the skew tests. Hold one stage fixed across methods and vary the other.
@@ -391,6 +400,155 @@ together. FDR is BH over all variants. Expect about one CPU second per variant.
 Set against that, on the OL26 libraries with known answers MPRAnalyze puts variants in about as good an *order* as the pipeline's
 barcode-supported calls do — it is the p-values, not the ranking, that are too small. See [METHODS.md](METHODS.md).
 
+## The barcode model
+
+Everything above works from counts summed over an oligo. `--barcode_model` adds an option that does not: it writes a likelihood for every
+single barcode, and the activity of an oligo and the skew of a variant follow from those. It is off by default and changes no default of the
+model step. [USAGE.md](USAGE.md#the-barcode-model) says how to run it.
+
+### Why a model of single barcodes
+
+Three facts about these libraries drive the construction.
+
+**A count is a small number of molecules times a random amplification.** In K562 of OL26 a barcode has about 4.5 plasmid molecules summed
+over all replicates, and about 2 RNA molecules in an inactive oligo, 8 in one with four-fold activity. About half of all molecules give one
+read and a quarter give two. A count of 0 is then not a missing value, it is the observation "no molecule was drawn", and it carries as much
+information as a count of 3. Every method that sums barcodes, or that drops zeros, throws this away — and in K562, 58% of the RNA and 49% of
+the plasmid counts of single barcodes are zero.
+
+**The two alleles of a variant are nearly equally abundant in the plasmid pool.** Their true difference has a standard deviation of about
+0.05 log2 in OL26, while the plasmid counts of an allele pin that allele down only to 0.1–0.3. A ratio of RNA to plasmid takes that noise
+straight into the skew. A model that knows the two abundances are nearly equal can weigh the counts against that knowledge instead of
+dividing by them. This is where most of the extra precision comes from, and it is also the one assumption that can hurt.
+
+**All replicates share their barcodes, and every allele has its own.** This is the same fact the `_holdout` columns exist for. Here it is
+handled inside the likelihood: a barcode is one observation with an effect of its own that all replicates share, not one observation per
+replicate.
+
+### The generative model
+
+A barcode *b* belongs to an oligo and to a class *c* given by its read count in the dictionary — 1, 2, 3, 4–5, 6–8, 9–12, 13–20, 21–40,
+41–80, more. The class stands in for two things at once: how much of the barcode is likely to be in the final pool, and how likely it is to
+have been assigned to the wrong oligo.
+
+| step | model |
+| --- | --- |
+| amount in the plasmid pool | `log2 λ = h + g`; `h` the abundance of this oligo's barcodes, normal with spread σ; `g` drawn from `G_c` |
+| molecules in plasmid replicate *r* | `Poisson(n_r · λ)` |
+| reads of each plasmid molecule | drawn from `a_r(1), a_r(2), …` |
+| molecules in RNA replicate *s* | `Poisson(m_s · θ · λ · e)`; **θ the activity**, `e` the barcode's own effect from `F`; with probability δ the barcode gives no RNA at all |
+| reads of each RNA molecule | drawn from `b_s(1), b_s(2), …` |
+| wrong pair | with probability `w_c` the barcode sits on another oligo, whose activity is drawn from `P` |
+
+`G`, `F`, `P`, `a`, `b`, `n`, `m`, `w`, `δ` and σ have **no assumed shape**. They are non-parametric distributions on grids, learned by EM
+from the dataset itself: the plasmid parts once per library, the RNA parts once per cell type, because amplification, transfection and depth
+differ. This is the expensive part, and it is cached.
+
+With everything unknown about the barcode integrated out:
+
+    q(x)    = δ · [no RNA read] + Σ_e F(e) · Π_s P(RNA reads in s | m_s · x · e)
+
+    l(θ,h)  = Σ_λ G_c(λ|h) · Π_r P(plasmid reads in r | n_r · λ) · [ (1 − w_c)·q(θλ) + w_c·Σ_θ' P(θ')·q(θ'λ) ]
+              ÷ P(the barcode has any read at all | θ, h)
+
+The division in the last line is not decoration. A barcode is in the count table only because some sample saw it, so the likelihood has to be
+conditioned on that; without it every oligo would be pushed upwards, because the chance of being seen at all grows with activity.
+
+For one oligo, `L(θ,h) = Normal(h; 0, σ) · Π_b l_b(θ,h)`, with `h` integrated out against the library's own spread. Because of `w_c` and `F`,
+no single barcode can move `log L` by more than a few units. A real barcode with 22 plasmid and 4,623 RNA reads has a curve that is **flat**
+over the whole range where its oligo's other barcodes speak, because at that point the wrong-pair and barcode-effect terms explain it better
+than any activity does. That is bounded influence, and it is a property of the model rather than a filter.
+
+### One variant
+
+Both alleles are fitted together, and each allele's likelihood is kept over **both** θ and the abundance `h`, not maximised over `h` first.
+The two abundances get a joint prior: their mean is normal with the library's spread, and their difference is a mixture of normals of nine
+widths from 0.02 to 1.0 log2, whose weights are learned by EM from the plasmid counts of all variants in the dataset.
+
+    skew = log2 θ_alt − log2 θ_ref   at the maximum of the joint likelihood
+    LR   = 2 · log( maximum / maximum constrained to θ_alt = θ_ref )
+    p    = P( χ² with 1 d.f. > LR / (f · v) )
+
+### The two calibration factors
+
+Neither is a fudge: both are measured on the dataset being analysed, and both are reported in its summary.
+
+**`f`, the self-test factor.** Split the barcodes of an oligo at random into two halves and test the oligo against itself. There is no skew,
+so the likelihood ratios should follow χ² with one degree of freedom. `f` is the ratio of the observed mean of `min(LR, 10)` to its χ²
+expectation, estimated separately by activity at ten knots and interpolated. In K562 of OL26 it is 0.89 to 0.97, so the raw test is already
+slightly conservative and the correction is small. The same factor is applied to the activity test and to the standard errors.
+
+**`v`, the between-replicate factor.** Barcodes cannot see what differs between transfections or between donors, because every replicate gets
+the same barcodes. That variance is estimated from the data: take each replicate's deviation from the mean, in each of the two random halves
+of the barcodes separately, and average their product — what the two halves share is real, what they do not is barcode noise. It enters as
+`v = 1 + (variance between replicates / replicates) / error²`, and the reported standard error becomes `sqrt(f·error² + variance/replicates)`.
+
+### The optional prior
+
+`--barcode_model_prior` adds empirical Bayes on top of the likelihood curves. A skew is zero with some probability, or normal around zero with
+one of ten widths from 0.06 to 2.3 log2. The weights depend on the activity of the variant — variants in active elements have a real skew far
+more often — and are learned by EM from all variants of the dataset. It gives the posterior mean (`Log2Skew_shrunk`, the best single number),
+its standard deviation, `Skew_lfdr` (the chance there is no skew at all), `Skew_lfsr` (the chance the sign is wrong), and the chance the true
+skew is below 0.25 or 0.5 log2. **The prior is for estimation, not for calling**: the p-values stay the likelihood-ratio ones, so that the
+same test is applied to every variant.
+
+### What it costs and what it buys
+
+Measured on 14 datasets — OL26 in five cell types, OL41 and OL42 in three each, the pooled K562 library, and an autoimmune library in Jurkat
+and in primary T cells from five donors — with the measures fixed before the first result. One library is judged by a second, independently
+built one, never by a split of itself.
+
+| | `v2` | `v2`, barcode-supported | mpralm | MPRAnalyze | barcode model | with prior |
+| --- | --- | --- | --- | --- | --- | --- |
+| error of a skew in active elements (log2), OL41 judged by OL42 | 0.23 | 0.23 | 0.24 | 0.23 | **0.17** | **0.14** |
+| the same, OL26 judged by OL31 | | | | | **0.19** | **0.15** |
+| p < 0.001 where there is nothing to find, found over expected | 19 | 0.6 | 13 | 7 | **0.8** | |
+| skews at 10% FDR, mean of the 14 datasets | 7,877 | 3,282 | 4,850 | 6,211 | **5,393** | |
+| share of them that shuffled barcodes explain | 43% | 7% | 37% | 33% | **10.5%** | |
+| direction of the eQTL (PIP ≥ 0.9), best 5,000 per dataset | 75% | 76% | 74% | 76% | 76% | 76% |
+
+In short: skews of active elements are a fifth to a quarter more precise, more than a third with the prior; the p-values are right, 0.92 to
+1.12 times the expected number at p < 0.01 for every class of barcode number, activity, plasmid depth and dataset; and it finds about 43% more
+skews at the same quality. It also needs fewer replicates: with two RNA replicates it finds 2,120 skews in K562 of OL26, where a ratio of sums
+finds 1,422 and needs all five to reach 2,356.
+
+It does **not** rank functional variants much better. Over all variants its skews give the direction of the eQTL a little more often (59.4%
+against 58.6–58.8%), but among the best 5,000 of each dataset it is level with the other methods. The extra skews it finds are smaller
+(median 0.48 against 0.77 log2). The limit there is probably biology, not statistics.
+
+One variant makes the difference to MPRAnalyze concrete. At 14:68351707:T:A in K562, one barcode carries most of the RNA of one allele:
+MPRAnalyze gives +0.33 (p = 0.04), the model 0.00 ± 0.09, and `v2` +1.61 (p = 7 × 10⁻²⁹). Of the 437 variants in which one barcode holds 40%
+or more of an allele's RNA, MPRAnalyze calls 24%, the model 7% and `v2` 87% at a 10% FDR. In active elements the skews of MPRAnalyze and of
+the model correlate at 0.98, so this is about which calls survive, not about the size of effects.
+
+### What it takes for granted, and where it fails
+
+* **The two alleles are about equally abundant in the pool.** For a variant whose alleles really differ by 0.3 log2 or more, the p-value
+  becomes too small — in simulation, p < 0.001 without a skew is 2 to 3 times as frequent as it should be, and 5 to 8 times in active
+  elements. Such variants are rare, and the output carries a `plasmid_difference` column so that they can be found.
+* **All barcodes of an oligo have the same activity,** apart from the learned effect `F` and the learned wrong-pair share.
+* **RNA replicates are independent samples.** Replicates that share material must be left out with `--exclude`.
+* **The dictionary read count is informative about the final pool.** It is only approximate, since the library is grown once more in *E. coli*
+  after the dictionary is sequenced; the model uses it only as a class label, never as a count.
+* Overgrown plasmids break the first assumption badly. In one T cell library, 2,899 barcodes have 300 or more plasmid reads against a median
+  of 8, and their RNA does not follow their oligo.
+
+### How it differs from the shipped tests
+
+| | MPRASuite `v2` | barcode model |
+| --- | --- | --- |
+| unit of observation | per-oligo counts, one per sample | every barcode, with all its replicates at once |
+| what carries the noise | differences between replicates | molecules and amplification, learned; replicate differences added as `v` |
+| counts of 0 | summed away | used, as the informative observation they are |
+| a dominant barcode | passes into the estimate; only `_holdout` reveals it | bounded by `w_c` and `F` inside the likelihood |
+| the plasmid of two alleles | divided out, each allele on its own | given a joint prior whose width is learned |
+| test | Wald on the difference of two activities | likelihood ratio, χ² calibrated by `f` and `v` |
+| runs on | the oligo table | the barcode table plus dictionary counts |
+
+The implementation is `python/mprasuite/barcode/`. Its `molecules.py` and `pairs.py` are moved unchanged from the research prototype the
+numbers above were measured with, so that the two can be compared line for line; `tests/golden/barcode/` checks the model end to end on a
+simulated library, and the port was accepted on reproducing the prototype's output on a real dataset to the last bit.
+
 ## Side by side
 
 | | MPRASuite `v2` | MPRASuite, earlier releases | mpralm | MPRAnalyze |
@@ -410,5 +568,7 @@ barcode-supported calls do — it is the p-values, not the ranking, that are too
 
 The row for plasmid noise describes the default GLM; the pipeline's t-test table is the exception, where the plasmid enters the error but
 not the p-value. Otherwise the ordinary p-values of all four methods rest on replicates that share their barcodes, which is why all four
-call more variants than are real on these libraries, and why the `_holdout` columns exist. The numbers behind that statement, for shuffled barcodes, planted effects,
+call more variants than are real on these libraries, and why the `_holdout` columns exist. [The barcode model](#the-barcode-model) is the
+one option here that does not share that weakness, because it measures the between-replicate variance and puts it into the p-value; its own
+comparison with `v2` is in that section. The numbers behind that statement, for shuffled barcodes, planted effects,
 repeated sequence windows and fine-mapped variants, are in [METHODS.md](METHODS.md).

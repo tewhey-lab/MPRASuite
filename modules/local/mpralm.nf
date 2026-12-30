@@ -8,6 +8,7 @@ process MPRALM {
 
     input:
     tuple val(id), val(cell), path(samples), path(sums), path(oligos), path(variants)
+    val options
 
     output:
     tuple val(id), path("${id}_${cell}.mpralm.*.tsv"), emit: tables
@@ -15,7 +16,7 @@ process MPRALM {
 
     script:
     """
-    mpralm.R ${task.ext.args ?: ''} \\
+    mpralm.R ${options} ${task.ext.args ?: ''} \\
         --samples ${samples} \\
         --sums ${sums} \\
         --oligos ${oligos} \\

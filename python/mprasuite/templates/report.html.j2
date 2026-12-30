@@ -134,18 +134,21 @@ read pairs{% if match.reads.pairs %} ({{ (match.dictionary.reads_assigned / matc
 {% set any_ttest_only = model.cell_types.values() | rejectattr("glm", "defined") | selectattr("ttest", "defined") | list %}
 <h2>3. Activity &amp; Allelic Skew</h2>
 <div class="scroll"><table>
-  <tr><th>Cell type</th><th>Oligos tested</th><th>Active</th>{% if held_out %}<th>Barcode-supported</th>{% endif %}<th>Variants</th><th>With active allele</th>
+{% set controls = model.cell_types.values() | selectattr("negative_controls", "defined") | list %}
+  <tr><th>Cell type</th><th>Oligos tested</th><th>Active</th>{% if held_out %}<th>Barcode-supported</th>{% endif %}{% if controls %}<th>Negative controls active</th>{% endif %}<th>Variants</th><th>With active allele</th>
   {% for level in ["0.1", "0.05", "0.01"] %}<th>emVars (FDR {{ level }}{% if any_ttest_only %}, t-test{% endif %})</th>{% if held_out %}<th>Barcode-supported</th>{% endif %}{% endfor %}</tr>
   {% for cell, r in model.cell_types.items() %}
   {% set skew = r.glm or r.ttest %}
   <tr><td>{{ cell }}</td><td>{{ r.oligos_tested | n }}</td><td>{{ r.oligos_active | n }}</td>{% if held_out %}<td>{{ r.active_supported_by_barcodes | n if r.active_supported_by_barcodes is defined else "–" }}</td>{% endif %}
+  {% if controls %}<td>{{ "%d of %d (%.1f%%)" | format(r.negative_controls_active, r.negative_controls, 100 * r.negative_controls_active / r.negative_controls) if r.negative_controls is defined and r.negative_controls else "–" }}</td>{% endif %}
 
   {% if skew %}<td>{{ skew.variants | n }}</td><td>{{ skew.variants_with_active_allele | n }}</td>
   {% for level in ["0.1", "0.05", "0.01"] %}<td>{{ skew.skewed_at_fdr[level] | n }}</td>{% if held_out %}<td>{{ skew.supported_by_barcodes[level] | n if skew.supported_by_barcodes else "–" }}</td>{% endif %}{% endfor %}
   {% else %}{% for _ in range(8 if held_out else 5) %}<td>–</td>{% endfor %}{% endif %}</tr>
   {% endfor %}
 </table></div>
-<p class="muted">Active: adjusted p-value ≤ {{ model.options.cutoff }} ({{ model.options.correction or "BH" }}), two-sided. emVars: allelic skew FDR among variants with ≥1 active allele{% if any_ttest_only %} (paired t-test fallback used where NB GLM was disabled){% endif %}.
+<p class="muted">Active: adjusted p-value ≤ {{ model.options.cutoff }} ({{ model.options.correction or "BH" }}), two-sided{% if model.options.activity_fold %}, and |log2 fold change| ≥ {{ model.options.activity_fold }} on the same oligo{% endif %}.
+{% if controls %}The negative controls are where nothing should be active: that column is the share of them this threshold lets through in your own library.{% endif %} emVars: allelic skew FDR among variants with ≥1 active allele{% if any_ttest_only %} (paired t-test fallback used where NB GLM was disabled){% endif %}.
 {% if held_out %}Barcode-supported calls also meet the same cutoff using leave-one-barcode-out jackknife errors (<code>padj_holdout</code> and <code>Skew_logFDR_holdout</code>).
 {% endif %}
 {% if unstable %}NB GLM fell back to L-BFGS-B for {{ unstable | n }} {{ "oligo" if unstable == 1 else "oligos" }}; see <code>unstable_oligos</code> in <code>{{ library }}.model.json</code>.{% endif %}</p>

@@ -52,6 +52,7 @@ class Barcodes:
 
     names: list[str]  # replicates that the table has
     parts: list[tuple[np.ndarray, np.ndarray]]  # row in the count matrix of each barcode's oligo, and its counts
+    texts: list[np.ndarray] | None = None  # the barcode of each row, only when it was asked for
 
 
 @dataclass(frozen=True)
@@ -94,13 +95,18 @@ def read_condition(path: str | Path) -> Samples:
     return Samples(names, np.array(cells, dtype=object), cell_types)
 
 
-def read_counts(paths: Sequence[str | Path], samples: Samples, keep_barcodes: bool = False) -> Counts:
+def read_counts(
+    paths: Sequence[str | Path], samples: Samples, keep_barcodes: bool = False, keep_texts: bool = False
+) -> Counts:
     """Oligo x sample counts from barcode-level .count tables or oligo-level tables.
 
     Barcode-level tables have the columns Barcode and Oligo; oligo-level tables have either an Oligo
     column or, as written by R, oligo names without a header field. Columns that are not in the
     condition file are ignored. Several tables, such as those of the cell types on the ENCODE portal, are joined.
     All oligos of all tables are kept, also those without a read in the samples of the condition file.
+
+    `keep_texts` also keeps the barcode of each row, which the barcode model needs to look its reads up in
+    the dictionary. The barcodes are read either way; this only stops them being thrown away.
     """
     together = ", ".join(map(str, paths))
     headers = {path: rcompat.table_header(path)[0] for path in paths}
@@ -111,7 +117,7 @@ def read_counts(paths: Sequence[str | Path], samples: Samples, keep_barcodes: bo
     paths = [path for path in paths if set(samples.names) & set(headers[path])]
     # the errors need the plasmid and all replicates of a cell type side by side for each barcode
     split = keep_barcodes and not _complete(samples, [h for path in paths if "Barcode" in (h := headers[path])])
-    tables = {path: _read_table(path, samples, keep_barcodes, split) for path in paths}
+    tables = {path: _read_table(path, samples, keep_barcodes, split or keep_texts) for path in paths}
     columns, detected = {}, {}
     for name in samples.names:
         holding = [path for path, (table, *_) in tables.items() if name in table]
@@ -139,14 +145,15 @@ def read_counts(paths: Sequence[str | Path], samples: Samples, keep_barcodes: bo
     for table, _, oligos, parts in tables.values():
         rows = np.array([row_of[oligo] for oligo in oligos], dtype=np.int32)
         if parts:
-            barcodes.append(Barcodes(table.columns.tolist(), [(rows[codes], values) for codes, values, _ in parts]))
+            texts = [key for *_, key in parts] if keep_texts else None
+            barcodes.append(Barcodes(table.columns.tolist(), [(rows[codes], values) for codes, values, _ in parts], texts))
             if split:
                 keys.extend(key for *_, key in parts)
     return Counts(
         names,
         matrix,
         np.array([detected[name][name] for name in samples.names]) if by_barcode else None,
-        [_join(barcodes, keys)] if split and barcodes else barcodes,
+        [_join(barcodes, keys, keep_texts)] if split and barcodes else barcodes,
     )
 
 
@@ -156,7 +163,7 @@ def _complete(samples: Samples, headers: list[list[str]]) -> bool:
     return all(any(set(names) <= set(header) for header in headers) for names in needed)
 
 
-def _join(tables: list[Barcodes], barcode_texts: list[np.ndarray]) -> Barcodes:
+def _join(tables: list[Barcodes], barcode_texts: list[np.ndarray], keep_texts: bool = False) -> Barcodes:
     """One table from several, joined by exact (oligo row, barcode); missing rows had no reads there."""
     names = list(dict.fromkeys(name for table in tables for name in table.names))
     all_rows = np.concatenate([row for table in tables for row, _ in table.parts])
@@ -178,7 +185,7 @@ def _join(tables: list[Barcodes], barcode_texts: list[np.ndarray]) -> Barcodes:
             at = position[start : start + len(row)]
             counts[at[:, None], columns] = values
             start += len(row)
-    return Barcodes(names, [(rows, counts)])
+    return Barcodes(names, [(rows, counts)], [np.char.decode(unique["bc"], "utf-8")] if keep_texts else None)
 
 
 @rcompat.names_damaged_file

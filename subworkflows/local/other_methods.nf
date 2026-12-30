@@ -11,7 +11,7 @@ workflow OTHER_METHODS {
     summary     // [library, model.json]
     results     // [library, tables of the model]
     methods     // those of mpralm and mpranalyze that are wanted
-    options     // of `mprasuite export` and mpranalyze.R, by their names
+    options     // of `mprasuite export`, mpralm.R and mpranalyze.R, by their names
 
     main:
     EXPORT_COUNTS(counts.join(summary), options.export)
@@ -22,7 +22,8 @@ workflow OTHER_METHODS {
     MPRALM(
         cells
             .filter { 'mpralm' in methods }
-            .map { id, cell, samples, sums, _pools, oligos, variants -> [id, cell, samples, sums, oligos, variants] }
+            .map { id, cell, samples, sums, _pools, oligos, variants -> [id, cell, samples, sums, oligos, variants] },
+        options.mpralm
     )
     MPRANALYZE(cells.filter { 'mpranalyze' in methods }, options.mpranalyze)
 

@@ -67,6 +67,9 @@ def _check_design(options: dict, given: dict) -> None:
                    "negative controls, median ratio.")
 @click.option("--cutoff", type=click.FloatRange(0, 1, min_open=True), help="Adjusted p-value for activity.")
 @click.option("--correction", type=click.Choice(["BH", "BF"]), help="Correction for the activity cutoff.")
+@click.option("--activity-fold", type=click.FloatRange(min=0),
+              help="Smallest |log2 fold change| of an active allele, asked of the same allele as the cutoff. "
+                   "0 turns the floor off, as in the presets of earlier releases.")
 @click.option("--ttest/--no-ttest", default=None, help="Test allelic skew with a paired t-test.")
 @click.option("--glm/--no-glm", default=None, help="Test allelic skew with a negative binomial GLM.")
 @click.option("--paired/--unpaired", default=None,

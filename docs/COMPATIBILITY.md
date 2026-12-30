@@ -141,6 +141,7 @@ type. The counts are the same. `v2` compresses the tables (`gzip`), the others d
 | option | `v2` | `mprasuite-*` | OL31 | OL26 | OL50 |
 | --- | --- | --- | --- | --- | --- |
 | `method` | ss | ss | ss | ss | ssn |
+| smallest fold change of an active oligo (`activity_fold`) | 1 | 0 | 0 | 0 | 0 |
 | alleles paired by replicate (`paired`) | yes | no | yes | yes | no |
 | `legacy_method` | no | yes | yes | yes | yes |
 | variant files, GLM and t-test | `emVAR_glm_paired`, `emVAR_ttest` | `emVAR_glm`, `emVAR_ttest` | `DE_ase`, `emVAR` | as `v2` | as `mprasuite-*` |
@@ -281,6 +282,12 @@ errors are smaller now. Fold changes stay the same, except that the zero point o
 | OL31 | 59,067 | 80,500 | 58,953 | 64,050 |
 
 Oligos without a read in plasmid or RNA have no activity (NA). *Supported by the barcodes* is explained in the next section.
+
+**What counts as active also changed.** In `v2` an oligo must reach two-fold in either direction as well as the cutoff (`--activity_fold`,
+default 1). The numbers in the table above are from before that floor, so they are the counts with `--activity_fold 0`; with the default
+they are smaller. The floor is 0 in every preset of an earlier release, so no reproduced release is affected. The reason is in
+[STATISTICS.md](STATISTICS.md#activity): with the p-value alone, 0.4% to 55% of the negative controls of the datasets measured come out
+active.
 
 ### Variant effects
 

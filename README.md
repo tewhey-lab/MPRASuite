@@ -50,6 +50,7 @@ Version 2 replaces the legacy Cromwell/WDL, Perl, and R pipeline (kept unchanged
 
 * **Nextflow + Python + Rust architecture:** Eliminates intermediate FASTQ/SAM copies, cuts matching runtime from hours to minutes (e.g., ~7 min for 330M OL26 read pairs on 72 CPUs), and produces deterministic outputs independent of thread count.
 * **Matching and modeling fixes:** Aligns the full barcode linker sequence, uses exact-first alignment so oligos contained inside longer sequences and saturation-mutagenesis relatives are resolved accurately, tests variants on alternative haplotypes, fits separate dispersions for DNA and RNA, and pairs alleles by replicate by default.
+* **A floor on what counts as active:** with hundreds of barcodes per oligo, a p-value alone calls a 15% change significant — in the fourteen datasets measured it called 0.4% to 55% of the *negative controls* active. Version 2 therefore also requires two-fold activity in either direction (`--activity_fold`, default 1; `0` turns it off, and every preset of an earlier release uses `0`). See [docs/STATISTICS.md](docs/STATISTICS.md#activity).
 * **Barcode-level support (`*_holdout`):** Replicates from the same plasmid pool share the same barcodes, so standard replicate-based tests over-call allelic skew when a single outlier barcode dominates an allele. Version 2 keeps the same replicate-based test for every oligo and variant and adds leave-one-barcode-out jackknife columns (`*_holdout`) so you can separate consistent calls from single-barcode artifacts. For selecting variants for experimental follow-up, filter on both `Skew_logFDR_act >= 1` and `Skew_logFDR_holdout >= 1` (FDR ≤ 10%). See [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md#variant-effects) for benchmarks.
 
 ## Reproducing Earlier Releases
@@ -66,6 +67,18 @@ By default, a preset uses the earlier release's method while fixing known softwa
 
 Pass `--mpralm` and/or `--mpranalyze` to run the Bioconductor `mpra` (`mpralm`) and `MPRAnalyze` packages on the same count matrices and size factors alongside `mprasuite model`, producing side-by-side comparison tables and plots. See [docs/METHODS.md](docs/METHODS.md) for benchmarks comparing MPRASuite against `mpralm`, `MPRAnalyze`, and IGVF's `MPRAsnakeflow`.
 
+## The barcode model
+
+Every test above works from counts summed over an oligo. `--barcode_model` adds an option that writes a likelihood for **every single barcode** instead, treating a count as a small number of molecules times a random amplification — so a count of 0 becomes an informative observation rather than a missing value, and a single dominant barcode is bounded inside the likelihood rather than flagged afterwards. On fourteen datasets it cuts the error of a skew in active elements by a fifth to a quarter (0.23 → 0.17 log2, or 0.14 with `--barcode_model_prior`), and its p-values are calibrated on the dataset itself. It does **not** rank functional variants much better, so it is worth its cost when effect sizes matter, not for ranking alone.
+
+It is off by default, needs barcode-level counts, and needs numba, which is not installed with the package:
+
+```bash
+pip install 'mprasuite[barcode-model]'
+```
+
+Expect hours of CPU for the first cell type of a library — the noise fits are the expensive part and are cached per library, after which further cell types take minutes. See [docs/STATISTICS.md](docs/STATISTICS.md#the-barcode-model) for the model, the measurements, and the assumptions that can break it.
+
 ## Documentation
 
 | Guide | Contents |
@@ -73,7 +86,7 @@ Pass `--mpralm` and/or `--mpranalyze` to run the Bioconductor `mpra` (`mpralm`) 
 | [docs/USAGE.md](docs/USAGE.md) | Inputs, samplesheet format, parameters, outputs, QC checks, and cluster setup |
 | [docs/MIGRATION.md](docs/MIGRATION.md) | Translating legacy Cromwell/WDL configs, scripts, and outputs to v2 |
 | [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) | Release presets, bug fixes, ENCODE reproduction benchmarks, and v2 changes |
-| [docs/STATISTICS.md](docs/STATISTICS.md) | Every statistical test in detail: activity, allelic skew, normalisation, multiple testing, the barcode hold-out, and how `mpralm` and `MPRAnalyze` differ |
+| [docs/STATISTICS.md](docs/STATISTICS.md) | Every statistical test in detail: activity, allelic skew, normalisation, multiple testing, the barcode hold-out, the barcode model, and how `mpralm` and `MPRAnalyze` differ |
 | [docs/METHODS.md](docs/METHODS.md) | Benchmarks against `mpralm`, `MPRAnalyze`, and `MPRAsnakeflow` |
 | [docs/AUDIT.md](docs/AUDIT.md) | Step-by-step audit of bugs and bottlenecks in the v1 pipeline |
 | [docs/TESTING.md](docs/TESTING.md) | Test tiers, adding regression tests, and pipeline-to-pipeline comparison |

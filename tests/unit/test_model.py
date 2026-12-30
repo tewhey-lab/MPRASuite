@@ -277,6 +277,25 @@ def test_active_oligos():
     assert activity.is_active(table, "BF", 0.01).tolist() == [False, True, False, False, True]  # 4 tests
 
 
+def test_a_fold_floor_is_asked_of_the_activity_as_well():
+    """The p-value alone calls a change of a few per cent active where there are enough barcodes."""
+    table = pd.DataFrame({
+        "pvalue": [1e-9, 1e-9, 1e-9, 1e-9, np.nan],
+        "padj": [1e-8, 1e-8, 1e-8, 1e-8, np.nan],
+        "log2FoldChange": [2.0, -2.0, 0.2, 1.0, 5.0],
+    })  # fmt: skip
+    assert activity.is_active(table, "BH", 0.01).tolist() == [True, True, True, True, False]  # no floor: every p-value
+    # repression counts, the cutoff itself counts, and a change of 15% does not
+    assert activity.is_active(table, "BH", 0.01, 1.0).tolist() == [True, True, False, True, False]
+    assert activity.is_active(table, "BH", 0.01, 2.0).tolist() == [True, True, False, False, False]
+
+
+def test_the_floor_is_off_in_every_preset_of_an_earlier_release():
+    assert presets.options("v2", "model")["activity_fold"] == 1.0
+    older = [name for name in presets.PRESETS if name != "v2"]
+    assert older and all(presets.options(name, "model")["activity_fold"] == 0.0 for name in older)
+
+
 @pytest.mark.parametrize("oligos", [1, 3, 12])
 def test_too_few_oligos_for_a_trend(oligos):
     """DESeq2 stops. The new default takes one dispersion for all, and says so."""
@@ -581,6 +600,18 @@ def test_an_allele_at_the_cutoff_is_active():
     assert skew._active(scores, "BH", 0.01, strict=True).tolist() == [False, False, True]  # legacy
 
 
+def test_the_fold_floor_and_the_cutoff_are_asked_of_the_same_allele():
+    """A variant with one significant allele and a different large allele is not active: neither allele has both."""
+    alleles = pd.DataFrame({
+        "A_logPadj_BH": [4.0, 4.0, 0.0, 4.0],
+        "B_logPadj_BH": [0.0, 0.0, 4.0, 4.0],
+        "A_log2FC": [1.5, 0.1, 1.5, np.nan],
+        "B_log2FC": [1.5, 1.5, 0.1, 2.0],
+    })  # fmt: skip
+    assert skew._active(alleles, "BH", 0.01).tolist() == [True, True, True, True]  # no floor
+    assert skew._active(alleles, "BH", 0.01, 1.0).tolist() == [True, False, False, True]
+
+
 # --- allelic designs -------------------------------------------------------------------------------
 
 
@@ -785,8 +816,8 @@ def test_activity_plot_says_what_it_leaves_out():
 
 def test_every_preset_option_can_be_set_on_the_command_line(monkeypatch, tmp_path):
     """Each option of the preset, set to something else, must reach the model."""
-    chosen = {"method": "ro", "cutoff": 0.05, "correction": "BF", "ttest": False, "glm": False, "glm_design": "nested",
-              "paired": False, "glm_suffix": "a", "ttest_suffix": "b", "legacy_method": True}  # fmt: skip
+    chosen = {"method": "ro", "cutoff": 0.05, "correction": "BF", "activity_fold": 2.0, "ttest": False, "glm": False,
+              "glm_design": "nested", "paired": False, "glm_suffix": "a", "ttest_suffix": "b", "legacy_method": True}  # fmt: skip
     default = presets.options("v2", "model")
     assert default.pop("reproduce_errors") is False  # needs a preset with errors
     assert chosen.keys() == default.keys() and not chosen.items() & default.items()
