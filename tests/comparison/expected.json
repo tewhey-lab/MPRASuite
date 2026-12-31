@@ -240,121 +240,126 @@
    "K562": {
     "MPRAmodel v2": {
      "tested": 162,
-     "p_below_0.05_without_effect": 0.1416,
+     "p_below_0.05_without_effect": 0.1504,
      "calls": {
       "0.1": 64,
       "0.01": 50
      },
      "false_calls": {
       "0.1": 0.25,
-      "0.01": 0.08
+      "0.01": 0.06
      },
      "found": {
-      "0.5": 0.9524,
+      "0.5": 0.9167,
       "1.0": 1.0,
+      "1.5": 1.0,
       "2.0": 1.0
      },
-     "found_with_5%_false": 0.9184,
-     "slope": 0.9464,
+     "found_with_5%_false": 0.9592,
+     "slope": 0.9502,
      "median_without_effect": 0.0075,
-     "typical_error": 0.0686,
-     "95%_interval_holds": 0.858
+     "typical_error": 0.0673,
+     "95%_interval_holds": 0.8519
     },
     "MPRAmodel v2, supported by the barcodes": {
      "tested": 162,
      "p_below_0.05_without_effect": 0.0354,
      "calls": {
-      "0.1": 49,
-      "0.01": 41
+      "0.1": 48,
+      "0.01": 44
      },
      "false_calls": {
-      "0.1": 0.0816,
+      "0.1": 0.0833,
       "0.01": 0.0
      },
      "found": {
-      "0.5": 0.9048,
-      "1.0": 0.8889,
+      "0.5": 0.75,
+      "1.0": 0.8824,
+      "1.5": 1.0,
       "2.0": 1.0
      },
      "found_with_5%_false": 0.898,
-     "slope": 0.9464,
+     "slope": 0.9502,
      "median_without_effect": 0.0075,
-     "typical_error": 0.0686,
-     "95%_interval_holds": 0.9506
+     "typical_error": 0.0673,
+     "95%_interval_holds": 0.9568
     },
     "MPRAmodel, old method": {
      "tested": 162,
-     "p_below_0.05_without_effect": 0.1416,
+     "p_below_0.05_without_effect": 0.1327,
      "calls": {
       "0.1": 63,
-      "0.01": 49
+      "0.01": 50
      },
      "false_calls": {
-      "0.1": 0.254,
-      "0.01": 0.0612
+      "0.1": 0.2381,
+      "0.01": 0.06
      },
      "found": {
-      "0.5": 0.9048,
+      "0.5": 0.9167,
       "1.0": 1.0,
+      "1.5": 1.0,
       "2.0": 1.0
      },
-     "found_with_5%_false": 0.9184,
-     "slope": 0.9463,
-     "median_without_effect": 0.008,
-     "typical_error": 0.0687,
-     "95%_interval_holds": 0.8457
+     "found_with_5%_false": 0.9592,
+     "slope": 0.9506,
+     "median_without_effect": 0.0034,
+     "typical_error": 0.0659,
+     "95%_interval_holds": 0.8642
     },
     "mpralm": {
      "tested": 162,
      "p_below_0.05_without_effect": 0.1327,
      "calls": {
       "0.1": 64,
-      "0.01": 52
+      "0.01": 51
      },
      "false_calls": {
       "0.1": 0.2344,
-      "0.01": 0.0769
+      "0.01": 0.0784
      },
      "found": {
       "0.5": 1.0,
       "1.0": 1.0,
+      "1.5": 1.0,
       "2.0": 1.0
      },
      "found_with_5%_false": 0.9592,
-     "slope": 0.9463,
-     "median_without_effect": 0.0005,
-     "typical_error": 0.0693,
-     "95%_interval_holds": 0.858
+     "slope": 0.9487,
+     "median_without_effect": 0.0,
+     "typical_error": 0.0632,
+     "95%_interval_holds": 0.8642
     },
     "MPRAnalyze": {
      "tested": 162,
      "p_below_0.05_without_effect": 0.0177,
      "calls": {
       "0.1": 49,
-      "0.01": 43
+      "0.01": 46
      },
      "false_calls": {
       "0.1": 0.0408,
-      "0.01": 0.0233
+      "0.01": 0.0217
      },
      "found": {
-      "0.5": 0.9048,
-      "1.0": 1.0,
+      "0.5": 0.9167,
+      "1.0": 0.9412,
+      "1.5": 1.0,
       "2.0": 1.0
      },
      "found_with_5%_false": 0.9796,
-     "slope": 0.9462,
-     "median_without_effect": 0.0075,
-     "typical_error": 0.068
+     "slope": 0.9502,
+     "median_without_effect": 0.0077,
+     "typical_error": 0.0675
     }
    },
    "K562, 2-fold floor on every method": {
     "MPRAmodel v2": {
      "tested": 162,
-     "p_below_0.05_without_effect": 0.1416,
+     "p_below_0.05_without_effect": 0.1504,
      "calls": {
-      "0.1": 17,
-      "0.01": 17
+      "0.1": 25,
+      "0.01": 25
      },
      "false_calls": {
       "0.1": 0.0,
@@ -362,21 +367,22 @@
      },
      "found": {
       "0.5": 0.0,
-      "1.0": 0.3889,
+      "1.0": 0.2941,
+      "1.5": 1.0,
       "2.0": 1.0
      },
-     "found_with_5%_false": 0.9184,
-     "slope": 0.9464,
+     "found_with_5%_false": 0.9592,
+     "slope": 0.9502,
      "median_without_effect": 0.0075,
-     "typical_error": 0.0686,
-     "95%_interval_holds": 0.858
+     "typical_error": 0.0673,
+     "95%_interval_holds": 0.8519
     },
     "MPRAmodel v2, supported by the barcodes": {
      "tested": 162,
      "p_below_0.05_without_effect": 0.0354,
      "calls": {
-      "0.1": 17,
-      "0.01": 17
+      "0.1": 25,
+      "0.01": 25
      },
      "false_calls": {
       "0.1": 0.0,
@@ -384,21 +390,22 @@
      },
      "found": {
       "0.5": 0.0,
-      "1.0": 0.3889,
+      "1.0": 0.2941,
+      "1.5": 1.0,
       "2.0": 1.0
      },
      "found_with_5%_false": 0.898,
-     "slope": 0.9464,
+     "slope": 0.9502,
      "median_without_effect": 0.0075,
-     "typical_error": 0.0686,
-     "95%_interval_holds": 0.9506
+     "typical_error": 0.0673,
+     "95%_interval_holds": 0.9568
     },
     "MPRAmodel, old method": {
      "tested": 162,
-     "p_below_0.05_without_effect": 0.1416,
+     "p_below_0.05_without_effect": 0.1327,
      "calls": {
-      "0.1": 17,
-      "0.01": 17
+      "0.1": 25,
+      "0.01": 25
      },
      "false_calls": {
       "0.1": 0.0,
@@ -406,21 +413,22 @@
      },
      "found": {
       "0.5": 0.0,
-      "1.0": 0.3889,
+      "1.0": 0.2941,
+      "1.5": 1.0,
       "2.0": 1.0
      },
-     "found_with_5%_false": 0.9184,
-     "slope": 0.9463,
-     "median_without_effect": 0.008,
-     "typical_error": 0.0687,
-     "95%_interval_holds": 0.8457
+     "found_with_5%_false": 0.9592,
+     "slope": 0.9506,
+     "median_without_effect": 0.0034,
+     "typical_error": 0.0659,
+     "95%_interval_holds": 0.8642
     },
     "mpralm": {
      "tested": 162,
      "p_below_0.05_without_effect": 0.1327,
      "calls": {
-      "0.1": 17,
-      "0.01": 17
+      "0.1": 25,
+      "0.01": 25
      },
      "false_calls": {
       "0.1": 0.0,
@@ -428,21 +436,22 @@
      },
      "found": {
       "0.5": 0.0,
-      "1.0": 0.3889,
+      "1.0": 0.2941,
+      "1.5": 1.0,
       "2.0": 1.0
      },
      "found_with_5%_false": 0.9592,
-     "slope": 0.9463,
-     "median_without_effect": 0.0005,
-     "typical_error": 0.0693,
-     "95%_interval_holds": 0.858
+     "slope": 0.9487,
+     "median_without_effect": 0.0,
+     "typical_error": 0.0632,
+     "95%_interval_holds": 0.8642
     },
     "MPRAnalyze": {
      "tested": 162,
      "p_below_0.05_without_effect": 0.0177,
      "calls": {
-      "0.1": 17,
-      "0.01": 17
+      "0.1": 25,
+      "0.01": 25
      },
      "false_calls": {
       "0.1": 0.0,
@@ -450,13 +459,14 @@
      },
      "found": {
       "0.5": 0.0,
-      "1.0": 0.3889,
+      "1.0": 0.2941,
+      "1.5": 1.0,
       "2.0": 1.0
      },
      "found_with_5%_false": 0.9796,
-     "slope": 0.9462,
-     "median_without_effect": 0.0075,
-     "typical_error": 0.068
+     "slope": 0.9502,
+     "median_without_effect": 0.0077,
+     "typical_error": 0.0675
     }
    }
   }

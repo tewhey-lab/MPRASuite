@@ -344,3 +344,116 @@ def test_the_summary_is_valid_json_with_the_options_it_ran_with(ran):
     summary = json.loads(text)
     assert summary["method"] == "barcode model"
     assert summary["options"]["prior"] is False
+
+
+# ---- the fit cache may never change an answer
+
+
+def _dna(kinds: int):
+    """A Dna of the right shape for `kinds` classes of barcode, with no meaning beyond that."""
+    from mprasuite.barcode import molecules
+
+    return molecules.Dna(rate=np.full(2, 0.5), jumps=[np.array([0.1, 0.9]), np.array([0.2, 0.8])],
+                         prior=np.full((kinds, len(molecules.LAM)), 1 / len(molecules.LAM)), spread=0.4)
+
+
+def test_a_cached_fit_is_read_back_as_it_was_written(tmp_path):
+    from mprasuite.barcode import fits
+
+    before = _dna(3)
+    fits._save(tmp_path / "x.npz", before, 3)
+    after = fits._load(tmp_path / "x.npz", 3)
+    assert np.array_equal(after.prior, before.prior)
+    assert np.array_equal(after.rate, before.rate)
+    assert [a.tolist() for a in after.jumps] == [a.tolist() for a in before.jumps]
+    assert after.spread == before.spread
+
+
+def test_a_fit_made_with_other_barcode_classes_is_refused_not_read(tmp_path):
+    """`prior` has a row per class and the kernels index it inside @njit with no bounds check, so reading
+    a ten-class fit into a one-class run is an out-of-bounds read rather than an error."""
+    from mprasuite.barcode import fits
+
+    fits._save(tmp_path / "x.npz", _dna(len(EDGES) + 1), len(EDGES) + 1)
+    with pytest.raises(ValueError) as raised:
+        fits._load(tmp_path / "x.npz", 1)
+    assert "--dictionary" in str(raised.value) and "--refit" in str(raised.value)
+
+
+def test_a_fit_without_a_recorded_class_count_is_refused(tmp_path):
+    """A file written before the count was part of it, or by hand. There is nothing to check it against."""
+    from mprasuite.barcode import fits
+
+    path = tmp_path / "x.npz"
+    fits._save(path, _dna(1), 1)
+    with np.load(path, allow_pickle=False) as data:
+        kept = {k: data[k] for k in data.files if k != "_classes"}
+    np.savez_compressed(path, **kept)
+    with pytest.raises(ValueError, match="unrecorded"):
+        fits._load(path, 1)
+
+
+def test_the_cache_names_carry_the_class_count_so_the_two_never_collide(tmp_path):
+    """Without this, a run with --dictionary and one without write to the same names."""
+    from mprasuite.barcode import fits
+
+    names = set()
+    for kinds in (1, len(EDGES) + 1):
+        fits._save(tmp_path / f"OL.k{kinds}.dna.npz", _dna(kinds), kinds)
+        names.add(f"OL.k{kinds}.dna.npz")
+    assert len(names) == 2
+    assert {p.name for p in tmp_path.glob("*.npz")} == names
+
+
+# ---- what a second review of 31 December found in the first round of fixes
+
+
+def test_a_knot_no_oligo_reaches_does_not_rest_on_its_three_nearest(monkeypatch):
+    """The first fix borrowed from the immediate neighbours only. On OL26 the top knots hold 3 oligos and
+    then 0, so knot 8 took those 3 and knot 9 copied knot 8: both factors were the mean of three draws of
+    min(LR, 10), which under a null is roughly chi2_3 / 3 and below 0.5 about a third of the time. Since
+    the factor divides the statistic, that doubles every p-value's statistic at the top of the range."""
+    rng = np.random.default_rng(0)
+    bulk = calibrate.KNOTS[2]
+    # a well-populated middle whose likelihood ratios are honest, and three wild oligos at the very top
+    u = np.concatenate([np.full(4000, bulk), np.full(3, calibrate.KNOTS[-3])])
+    lr = np.concatenate([rng.chisquare(1, 4000), np.full(3, 10.0)])
+    factor = calibrate.inflation(lr, u)
+    assert np.isfinite(factor).all() and (factor > 0).all()
+    # the top knots are pooled down into the bulk, so they cannot be driven by the three
+    assert abs(factor[-1] - factor[2]) < 0.15, factor
+    assert abs(factor[-2] - factor[2]) < 0.15, factor
+
+
+def test_every_knot_is_backed_by_enough_oligos_or_by_the_whole_library():
+    """With a widening radius a knot either reaches `few` or has taken in everything there is."""
+    rng = np.random.default_rng(1)
+    u = np.concatenate([np.full(900, calibrate.KNOTS[1]), np.full(2, calibrate.KNOTS[-1])])
+    lr = rng.chisquare(1, len(u))
+    spread = calibrate.inflation(lr, u)
+    assert spread.max() - spread.min() < 0.2, spread  # one pooled value, not ten independent ones
+
+
+def test_an_oligo_still_climbing_at_the_end_of_the_grid_is_censored_not_missing():
+    """It keeps the end of the grid, which is true, and loses its error and p-value, which are not."""
+    from mprasuite.barcode.run import without_a_summit
+
+    curve = np.zeros((4, 9))
+    curve[0] = [0, 0, 0, 0, 1, 0, 0, 0, 0]   # a summit in the middle
+    curve[1] = [5, 4, 3, 2, 1, 0, 0, 0, 0]   # still climbing at the low end
+    curve[2] = [0, 0, 0, 0, 1, 2, 3, 4, 5]   # still climbing at the high end
+    curve[3] = 0                              # nothing at all
+    dead, edge = without_a_summit(curve)
+    assert dead.tolist() == [False, False, False, True]
+    assert edge.tolist() == [False, True, True, False]
+
+
+def test_a_cached_fit_from_other_replicates_is_refused(tmp_path):
+    """The cache name carries the library, the cell type and the class count, but not how many replicates
+    the fit was made from -- and the same cell type can be run with one left out of the condition file."""
+    from mprasuite.barcode import fits
+
+    with pytest.raises(ValueError) as raised:
+        fits._for_replicates(tmp_path / "x.npz", _dna(1), 3, "plasmid")
+    assert "2 plasmid replicates and this run has 3" in str(raised.value)
+    assert fits._for_replicates(tmp_path / "x.npz", _dna(1), 2, "plasmid") is not None

@@ -485,7 +485,7 @@ RNA has no activity, NA.
 `padj` says whether an oligo differs from zero at all. Tests with hundreds of barcodes find even changes of 15%, which many
 negative controls have too, so an oligo must also reach `--activity_fold`, two-fold by default, in either direction. In the fourteen
 datasets measured, the p-value alone calls 0.4% to 55% of the negative controls active; with the floor it is 0.0% to 6.1%, and the share
-of positive controls called falls only from a median of 88% to 80%. The summary reports `negative_controls_active` for every cell type,
+of positive controls called falls only from a median of 93% to 84%. The summary reports `negative_controls_active` for every cell type,
 and the run warns if more than a tenth of them are active: **look at that number for your own library** before trusting either threshold.
 `--activity_fold 0` turns the floor off, which is what the presets of earlier releases do.
 

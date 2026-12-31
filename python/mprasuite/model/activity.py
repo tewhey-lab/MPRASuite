@@ -87,7 +87,7 @@ def is_active(activity: pd.DataFrame, correction: str, cutoff: float, fold: floa
 
     The p-value alone answers "is this different from zero at all", which hundreds of barcodes can resolve for a change
     of 15%: in the libraries measured it calls 0.4% to 55% of the negative controls active. A floor of one (two-fold)
-    leaves 0.2% to 6.7% of them, and costs a median of 9 points of the positive controls. `fold` of 0 turns it off,
+    leaves 0.0% to 6.1% of them, and takes the positive controls called from a median of 93% to 84%. `fold` of 0 turns it off,
     which is what every preset of an earlier release does.
     """
     p = activity["pvalue"]

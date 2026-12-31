@@ -15,7 +15,12 @@ process BARCODE_MODEL {
 
     script:
     def with_dictionary = dictionary ? "--dictionary ${dictionary}" : ''
+    // The fit cache lives in this task's own directory and nowhere else, so a run never inherits one from
+    // a run before it: the plasmid fit is shared across the cell types of this library, within this task,
+    // and thrown away with the directory. The `rm` is for a retry that lands in a directory already used.
     """
+    rm -rf fits
+
     mprasuite barcode-model ${options} ${task.ext.args ?: ''} \\
         --threads ${task.cpus} \\
         --id ${id} \\

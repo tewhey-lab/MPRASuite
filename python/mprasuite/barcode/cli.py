@@ -38,7 +38,9 @@ def _files(ctx, param, value):
 @click.option("--pos-ctrl", default="expCtrl", show_default=True, help="Project of the positive controls.")
 @click.option("--fit-cache", type=click.Path(file_okay=False),
               help="Where to keep the learned noise of the library and the experiment, the expensive part. "
-                   "Reused by later runs of the same library.")  # fmt: skip
+                   "Reused by later runs of the same library. The fits are seeded, so a run that finds a "
+                   "cache gives what the same run with an empty one gives; the pipeline still points this "
+                   "at the task's own directory, so no pipeline run inherits another's.")  # fmt: skip
 @click.option("--refit", is_flag=True, help="Learn the noise again even if the cache has it.")
 @click.option("--prior/--no-prior", default=False, show_default=True,
               help="Also give shrunk skews from a prior learned on the data (empirical Bayes). "

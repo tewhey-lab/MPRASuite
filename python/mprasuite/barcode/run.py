@@ -55,6 +55,19 @@ class Result:
     summary: dict = field(default_factory=dict)
 
 
+def without_a_summit(curve: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Oligos with no likelihood at all, and oligos whose likelihood is still climbing at an end of THETA.
+
+    `m.peak` clips the index it fits its parabola around to [1, n-2], so an oligo whose maximum is at an end
+    of the grid gets that parabola extrapolated outwards: an activity that is an artefact of the edge, with
+    an overstated likelihood ratio behind it. The two cases are told apart because they want different
+    answers -- no curve is missing, an end of the grid is censored.
+    """
+    dead = ~curve.any(1)
+    spot = curve.argmax(1)
+    return dead, ~dead & ((spot == 0) | (spot == curve.shape[1] - 1))
+
+
 def analyse(data: Dataset, dna: m.Dna, rna: m.Rna, seed: int = 1, log=print) -> Result:
     """Fit every oligo and every pair, and calibrate the tests on the dataset itself."""
     n = data.n
@@ -120,7 +133,7 @@ def analyse(data: Dataset, dna: m.Dna, rna: m.Rna, seed: int = 1, log=print) -> 
     del table
 
     replicates = data.replicates
-    (variance_a, _), (variance_s, error_s) = between(
+    (variance_a, error_a), (variance_s, error_s) = between(
         data.dna, data.rna, data.dna_size, data.rna_size, data.oligo, n, half, ref, alt
     )
     # `between` returns NaN where it had too few oligos or pairs to measure anything. The tests then run without
@@ -133,11 +146,16 @@ def analyse(data: Dataset, dna: m.Dna, rna: m.Rna, seed: int = 1, log=print) -> 
             "with both halves in every replicate, or too few active ones); the tests run without it, which makes "
             "them anticonservative by however much transfections really differ"
         )
-    if len(missing) < 2:
-        log(
-            f"between replicates: sd of the activity {np.sqrt(variance_a):.3f}, of the skew "
-            f"{np.sqrt(variance_s):.3f} (variance {variance_s:.4f} +- {error_s:.4f}, {replicates} replicates)"
-        )
+    # Only what was measured: when one of the two is NaN the other is still worth printing, but the line
+    # used to print both, so a run that had just said the skew could not be measured went on to report it
+    # as "of the skew nan (variance nan +- nan)".
+    told = [
+        f"the {name}: sd {np.sqrt(value):.3f}, variance {value:.4f} +- {error:.4f}"
+        for name, value, error in (("activity", variance_a, error_a), ("skew", variance_s, error_s))
+        if np.isfinite(value)
+    ]
+    if told:
+        log(f"between replicates, over {replicates} replicates -- " + "; ".join(told))
     widen_a, widen_s = (0.0 if not np.isfinite(v) else float(v) for v in (variance_a, variance_s))
 
     zero, factor, out = None, None, {}
@@ -146,11 +164,22 @@ def analyse(data: Dataset, dna: m.Dna, rna: m.Rna, seed: int = 1, log=print) -> 
         # An oligo whose likelihood is still climbing at the end of the THETA grid has no summit on it, and the
         # quadratic that `peak` fits around the clipped index then extrapolates: the activity it returns is an
         # artefact of the edge, not a measurement, and it comes with an overstated likelihood ratio. On a
-        # seventh of OL26 this was 152 of 7,715 oligos, 2.0%, piled up at exactly -7.08 with a median of 8
-        # barcodes -- and because the active gate asks for |log2FC|, a dead oligo could pass it that way.
-        edge = (curve.argmax(1) == 0) | (curve.argmax(1) == curve.shape[1] - 1)
-        empty = ~curve.any(1) | edge
-        activity[empty] = activity_se[empty] = np.nan
+        # seventh of OL26 this was 152 of 7,715 oligos, 2.0%; on the whole library it is 19 to 412 an oligo
+        # table, 0.04% to 0.76%, piled up at the ends of the grid.
+        #
+        # Such an oligo is censored, not missing, so it keeps the end of the grid as its activity -- a true
+        # statement, "at least this extreme" -- and loses its error, p-value and z instead. Reported as NaN
+        # (which it was until a review on 31 December) it took two things with it that it should not: a pair
+        # with one dead allele then showed a significant Log2Skew beside an allele log2FC of NaN, 12 such
+        # calls across the six cell types of OL26, and `posterior.shrink` takes the mean of the two alleles'
+        # activities, so every one of the ~500 one-sided pairs lost all six of its --prior columns. Masking
+        # the p-value is enough to keep a dead oligo out of the active gate on its own: `results.py` asks
+        # `A_logPadj >= threshold` first, and NaN fails that before the fold floor is ever reached.
+        dead, edge = without_a_summit(curve)
+        empty = dead | edge
+        activity[dead] = np.nan
+        activity[edge] = m.THETA[curve.argmax(1)[edge]]  # the end of the grid, not the parabola through it
+        activity_se[empty] = np.nan
         if zero is None:
             zero = center(activity)
             factor = inflation(np.where(counted >= SUPPORTED, split, np.nan), activity - zero)

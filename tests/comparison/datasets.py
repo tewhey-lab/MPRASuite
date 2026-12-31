@@ -28,7 +28,12 @@ import pandas as pd
 COLUMNS = ["ID", "SNP", "chr", "pos", "ref_allele", "alt_allele", "allele", "window", "strand", "project", "haplotype"]
 TESTED = "tested"
 SKEWS = (0.25, 0.5, 1.0, 2.0)  # log2, in either direction
-ACTIVITIES = (-1.0, -0.5, 0.5, 1.0, 2.0)  # log2
+# log2. 1.5 is here because the v2 activity floor is one doubling: without a planted effect between the
+# floor and 2.0, the only moderate level is 1.0, which sits exactly on it, and whether an oligo is called
+# there is decided by which side of the floor the estimate lands on rather than by the test. 1.5 is in
+# both directions because the floor is |log2FoldChange| >= fold, so the repressive side needs a level
+# above it too; before this, no planted repression cleared the floor at all.
+ACTIVITIES = (-1.5, -1.0, -0.5, 0.5, 1.0, 1.5, 2.0)  # log2
 
 
 @dataclass(frozen=True)

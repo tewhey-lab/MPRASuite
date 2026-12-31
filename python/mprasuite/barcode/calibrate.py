@@ -45,15 +45,25 @@ def inflation(lr: np.ndarray, u: np.ndarray, few: int = 300, floor: float = 0.2)
     """How much larger the likelihood ratios of oligos tested against themselves are than they should be.
 
     By activity: the ratio of the means of min(LR, 10), interpolated between KNOTS (hat functions).
-    A knot with fewer than `few` oligos takes the value of its neighbours as well.
+    A knot with fewer than `few` oligos borrows from its neighbours, reaching further out until it has
+    `few` or has taken in the whole range.
 
     The top knots reach past the activities a real library holds: on a seventh of OL26 the ten knots had
-    1229, 5676, 6044, 1620, 166, 49, 17, 3, 0 and 0 oligos. A knot that is still empty after borrowing from
-    its neighbours therefore takes the value of the nearest knot that was not, and 1.0 if there is no such
-    knot at all. Without that it returned 0, and because the factor *divides* the test statistic, that is an
-    unbounded inflation of the p-value of every oligo above it -- measured at 2x to 26x, and at the very top
-    exactly p = 0, for the strongest elements in the library and from knots estimated on no data. `floor`
-    bounds what a knot resting on a handful of oligos can do for the same reason.
+    1229, 5676, 6044, 1620, 166, 49, 17, 3, 0 and 0 oligos. Two things follow, and both have bitten.
+
+    Without any fallback a knot that no oligo reaches returned 0, and because the factor *divides* the test
+    statistic that is an unbounded inflation of the p-value of every oligo above it -- measured at 2x to
+    26x, and at the very top exactly p = 0, for the strongest elements in the library.
+
+    Borrowing from the immediate neighbours alone is not enough either, which a review caught on 31 December
+    and a run of full OL26 confirmed: with one hop, knot 8 took the three oligos of knot 7 and knot 9 copied
+    knot 8, so both rested on three oligos. The mean of three draws of min(LR, 10) is a lottery -- under a
+    true null roughly chi2_3 / 3, which is below 0.5 about a third of the time, and dividing by that doubles
+    every statistic at the top of the activity range. On full OL26 the ten factors sit between 0.78 and 1.03
+    in four cell types and jump to 1.20 and 1.29 at exactly those sparse knots in the other two, which is
+    the same noise in the harmless direction. Hence the widening radius: on OL26 it pools the top knot down
+    to about activity 1, where the factor is flat to within 0.05, so the cost of the smear is far below the
+    cost of the lottery. `floor` stays as a backstop for a library too small to measure anything.
     """
     ok = np.isfinite(lr) & np.isfinite(u)
     x = np.clip(np.interp(u[ok], KNOTS, np.arange(len(KNOTS))), 0, len(KNOTS) - 1)
@@ -67,8 +77,10 @@ def inflation(lr: np.ndarray, u: np.ndarray, few: int = 300, floor: float = 0.2)
     np.add.at(weight, i + 1, f)
     total0, weight0 = total.copy(), weight.copy()
     for k in range(len(KNOTS)):
-        if weight0[k] < few:
-            near = [j for j in (k - 1, k + 1) if 0 <= j < len(KNOTS)]
+        radius = 0
+        while weight[k] < few and radius < len(KNOTS):
+            radius += 1
+            near = [j for j in (k - radius, k + radius) if 0 <= j < len(KNOTS)]
             total[k] += total0[near].sum()
             weight[k] += weight0[near].sum()
     measured = weight > 0

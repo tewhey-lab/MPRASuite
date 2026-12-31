@@ -74,8 +74,8 @@ _MODEL_V2 = {
     "cutoff": 0.01,
     "correction": "BH",
     # An allele counts as active only from this many doublings, in either direction, as well as the cutoff. With the
-    # p-value alone, 0.4% to 55% of the negative controls of the libraries measured are active; at one doubling, 0.2%
-    # to 6.7%. 0 turns the floor off, which is what every earlier release did.
+    # p-value alone, 0.4% to 55% of the negative controls of the libraries measured are active; at one doubling, 0.0%
+    # to 6.1%. 0 turns the floor off, which is what every earlier release did.
     "activity_fold": 1.0,
     "ttest": True,
     "glm": True,

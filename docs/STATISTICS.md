@@ -130,7 +130,7 @@ threshold, and `--correction` chooses `BH` (default) or `BF`, plain Bonferroni o
 active, asked of the same oligo as the cutoff. It matters more than the correction does. Across fourteen datasets — OL26 in five cell
 types, OL41 and OL42 in three each, their pooled K562 library, OL12 and OLJR — the p-value alone calls 0.4% to 55.4% of the negative
 controls active, median 33.6%; with a floor of one doubling that becomes 0.0% to 6.1%, median 4.2%, while the share of positive controls
-called falls only from a median of 88.1% to 79.7%. The floor applies in both directions, so an element that halves expression is active.
+called falls only from a median of 92.7% to 84.0%. The floor applies in both directions, so an element that halves expression is active.
 `--activity-fold 0` turns it off, which is what every preset of an earlier release does, so nothing about reproducing a release changes.
 
 **Missing values.** An oligo without a read in either the plasmid or the RNA has no fold change: `log2FoldChange`, `lfcSE`, `stat` and
@@ -340,12 +340,14 @@ For the skew, `model_type = "corr_groups"` adds `duplicateCorrelation`: one cons
 with the replicate as the block, so that the two alleles measured in the same replicate are not treated as independent.
 
 **How the pipeline runs it.** Counts are the per-oligo sums; barcode-level input is not used, because mpralm's own normalisation rounds,
-and in these libraries that would turn 42% of the non-zero single-barcode RNA counts into zeros. Plasmid replicates are paired with RNA
-replicates by number, and if there are fewer plasmid replicates they are recycled across the RNA ones, with a message; pooling the plasmid
-instead would hide plasmid noise and produce more false calls. The counts are divided by the model's size factors before mpralm sees them,
-and `normalize = FALSE` keeps the package from rescaling, so that an activity of 0 means the same thing as everywhere else in the pipeline
-— note that the package's `+ 1` is then a pseudo-count on the normalised scale, not on raw reads. Oligos need at least 10 raw plasmid
-reads in every plasmid replicate and at least one RNA read. Activity is the intercept of a design with one column; skew is the second
+and in these libraries that would turn 42% of the non-zero single-barcode RNA counts into zeros. `MPRASet` pairs each plasmid column with
+one RNA column, so the two counts must match: where there are **more plasmid replicates the surplus is dropped**, fewest detected barcodes
+first, and where there are fewer each serves several RNA replicates. Both are reported in the log. Adding the surplus into another column
+instead would leave one column resting on more plasmid depth than its neighbours while the design treats them as exchangeable, and pooling
+the plasmid altogether would hide plasmid noise and produce more false calls. The counts are divided by the model's size factors before
+mpralm sees them, and `normalize = FALSE` keeps the package from rescaling, so that an activity of 0 means the same thing as everywhere else
+in the pipeline — note that the package's `+ 1` is then a pseudo-count on the normalised scale, not on raw reads. Oligos need at least one
+RNA read and at least `--mpralm_min_dna` raw plasmid reads (default 10, `--min-dna` to the script) in every plasmid replicate that is used. Activity is the intercept of a design with one column; skew is the second
 coefficient of `~ allele` with the replicate as the block, falling back to `indep_groups` with fewer than three RNA replicates. Standard
 errors are reported as `stdev.unscaled * sqrt(s2.post)`, the moderated error, and FDR is BH over the tests of that run.
 
@@ -440,9 +442,14 @@ have been assigned to the wrong oligo.
 | reads of each RNA molecule | drawn from `b_s(1), b_s(2), …` |
 | wrong pair | with probability `w_c` the barcode sits on another oligo, whose activity is drawn from `P` |
 
-`G`, `F`, `P`, `a`, `b`, `n`, `m`, `w`, `δ` and σ have **no assumed shape**. They are non-parametric distributions on grids, learned by EM
+`G`, `F`, `a`, `b`, `n`, `m`, `w`, `δ` and σ have **no assumed shape**. They are non-parametric distributions on grids, learned by EM
 from the dataset itself: the plasmid parts once per library, the RNA parts once per cell type, because amplification, transfection and depth
 differ. This is the expensive part, and it is cached.
+
+`P` is non-parametric too but is **not** learned by EM: it is the smoothed histogram of the oligo activities the run has at that point,
+weighted by barcode count, computed by `molecules.distribution` and held fixed while the rest is fitted (`fits.fit` passes it in, and
+`fit_rna` sets `fit.wrong` from it and never updates it). It is a plug-in, not an estimate — which is the right shape for it, since a
+barcode on the wrong oligo lands on an oligo drawn from the library, and that distribution is observed rather than latent.
 
 With everything unknown about the barcode integrated out:
 
@@ -524,10 +531,22 @@ the model correlate at 0.98, so this is about which calls survive, not about the
 ### What it takes for granted, and where it fails
 
 * **The two alleles are about equally abundant in the pool.** For a variant whose alleles really differ by 0.3 log2 or more, the p-value
-  becomes too small — in simulation, p < 0.001 without a skew is 2 to 3 times as frequent as it should be, and 5 to 8 times in active
-  elements. Such variants are rare, and the output carries a `plasmid_difference` column so that they can be found.
+  becomes too small. *How* much too small is not settled, and the honest range is wide. This pipeline's own simulation put p < 0.001
+  without a skew at 2 to 3 times the nominal rate, and 5 to 8 times in active elements. Two later reviews, scoring a planted difference
+  against the abundance-difference prior that OL26 itself fits, put it an order of magnitude higher — 40 to 85 times at
+  |difference| = 0.3, which falls in the band from about 0.2 to 0.5 log2 where the learned prior is too narrow to absorb the difference
+  and still too close to zero for its tail to rescue it. Neither number has been reproduced here against the other, so take 5 to 8 as a
+  lower bound rather than a measurement. Such variants are uncommon: 3.0% of OL26's pairs, pooled over its six cell types, report a
+  `plasmid_difference` above 0.3 log2, and 0.6% above 0.5.
+
+  On OL26 itself the pairs with the largest `plasmid_difference` are *not* over-represented among the strongest calls — the share with
+  p < 0.001 falls from 5.2% at |difference| < 0.1 to 1.2% at 0.5 to 1.0 across the six cell types. That is not evidence of calibration:
+  the true skew of a real variant is unknown, and power falls with imbalance, which pushes the same way. It does mean the failure is not
+  visible as a pile-up at the top of a real list. The output carries `plasmid_difference` so that any call can be checked against it.
 * **All barcodes of an oligo have the same activity,** apart from the learned effect `F` and the learned wrong-pair share.
-* **RNA replicates are independent samples.** Replicates that share material must be left out with `--exclude`.
+* **RNA replicates are independent samples.** Two replicates split from one transfection are one replicate as far as the between-replicate
+  variance is concerned, and the model has no way to be told so: `--exclude` drops whole cell types, not individual replicates. Leave the
+  surplus replicate out of the condition file instead.
 * **The dictionary read count is informative about the final pool.** It is only approximate, since the library is grown once more in *E. coli*
   after the dictionary is sequenced; the model uses it only as a class label, never as a count.
 * Overgrown plasmids break the first assumption badly. In one T cell library, 2,899 barcodes have 300 or more plasmid reads against a median

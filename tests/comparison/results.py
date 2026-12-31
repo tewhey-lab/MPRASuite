@@ -37,7 +37,8 @@ def known_answers(known: dict) -> list[str]:
             "Activity appears twice. The first table asks each method for its own test alone, which is what says whether that test is honest and how the methods compare "
             "on it. The second asks every method for the fold change that `mprasuite model` is shipped with as well, which is what the calls look like in practice. The "
             "floor is no part of a test, so it changes only the three rows about calling; the rest are the same numbers in both. Read the rows for true effects at or "
-            "below the floor with that in mind: an oligo whose real effect is exactly the floor clears it only when its estimate errs upward, so about half the time.\n")]  # fmt: skip
+            "below the floor with that in mind: an oligo whose real effect is exactly the floor clears it only when its estimate errs upward, so about half the time. "
+            "That is why 1.0 is not the row to judge the floor by. The 1.5 row is: a real effect comfortably above the floor, which a floor worth having should keep.\n")]  # fmt: skip
     for kind, cells in known.items():
         for cell, scores in cells.items():
             methods, sizes = list(scores), list(next(iter(scores.values()))["found"])

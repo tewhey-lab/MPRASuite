@@ -107,6 +107,10 @@ def build(library: Library, cell: str, dictionary: str | Path | None = None, war
     # one is kept here. The likelihood re-filters, so no *value* changes, but `counted` (and with it the
     # 40- and 60-barcode gates) and the length of the random `half` vector do, which moves every p-value
     # stochastically. Only barcodes with no plasmid read can differ between cell types: 0.46% on OL26.
+    # Before narrowing it to `cell`: this is also what makes `dna` and `dna_size` the same whichever cell
+    # type is built, which is what lets `fits.py` learn the plasmid noise once per library rather than once
+    # per cell type. Narrow it and those two fits stop being a property of the library, so they must be
+    # keyed by cell type in the same change, or the cache starts depending on which cell type ran first.
     seen = values.any(axis=1)
     rows, values = rows[seen], values[seen]
     if texts is not None:

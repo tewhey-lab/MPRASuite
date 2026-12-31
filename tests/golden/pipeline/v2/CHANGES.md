@@ -92,7 +92,7 @@ based on commit b4cd681
 * model/satmut/results/SIM_HepG2_20000101.bed.gz: 28 rows only in actual: 10:31621397:NA:NA, 10:32196642:NA:NA, 10:71290543:NA:NA, ...
 * model/satmut/results/SIM_K562_20000101.bed.gz: 28 rows only in actual: 10:31621397:NA:NA, 10:32196642:NA:NA, 10:71290543:NA:NA, ...
 
-## 2026-12-30 an allele must reach two-fold activity as well as the cutoff to count as active (--activity-fold, default 1), so fewer pairs enter Skew_logFDR_act, the FDR among the variants with an active allele. Only that column moves. With the p-value alone, 0.4% to 55% of the negative controls of 14 real datasets are active; with the floor, 0.0% to 6.1%, while positive controls fall from a median of 88% to 80%. On this simulated library the floor raises the precision of the calls from 0.75 to 0.83 in K562 and from 0.86 to 0.92 in HepG2, and costs 2 and 1 true calls
+## 2026-12-30 an allele must reach two-fold activity as well as the cutoff to count as active (--activity-fold, default 1), so fewer pairs enter Skew_logFDR_act, the FDR among the variants with an active allele. Only that column moves. With the p-value alone, 0.4% to 55% of the negative controls of 14 real datasets are active; with the floor, 0.0% to 6.1%, while positive controls fall from a median of 93% to 84%. On this simulated library the floor raises the precision of the calls from 0.75 to 0.83 in K562 and from 0.86 to 0.92 in HepG2, and costs 2 and 1 true calls
 
 based on commit f458fee
 

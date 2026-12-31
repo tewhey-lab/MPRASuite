@@ -30,26 +30,42 @@ Real, and left alone:
 
 * `fit_rna` freezes `total_rate` at its round-0 value for every outer round. The adjacent comment says why --
   the scale of F and that of the rates are not separately identifiable -- so this is a constraint, not a slip.
-* `P(theta')` is never updated by EM: `others` is accumulated and then only summed. It is still derived from
-  the data each round, but `docs/STATISTICS.md` overstates it by saying everything is learned by EM.
+* `P(theta')` is never updated by EM: `fit_rna` sets `fit.wrong` from what it was passed, `_rna_step`
+  accumulates `others`, and nothing writes it back. It is still derived from the data each round -- the
+  smoothed histogram of the activities known so far -- but it is a plug-in, not an estimate. This was a
+  real error in `docs/STATISTICS.md`, which listed `P` among the distributions learned by EM; corrected
+  on 31 December after a second review pointed at it.
 * `fit.share` omits the `w1 * w0 / total` term, biasing the wrong-oligo share down by a factor of (1 - dead).
   `dead` is 0.0007 on OL26, so this is below the noise.
 * `fit_dna` line 224, `rate = rate / scale * scale`, is a literal no-op.
 * `peak` computes `top` from an unclipped `shift`. Where the summit is interior |shift| <= 0.5 and the clip
   can never bind, so the reviewer's route to it is wrong; but the index is clipped to [1, n-2], so an oligo
-  whose likelihood still climbs at a THETA edge gets an unbounded extrapolation. That is 2.0% of OL26, and
-  `run.analyse` now refuses to report an activity for those rather than touching this file.
+  whose likelihood still climbs at a THETA edge gets an unbounded extrapolation. That is 0.04% to 0.76% of
+  the oligos of a full OL26 cell type (2.0% on the seventh first measured). `run.analyse` handles it rather
+  than touching this file: such an oligo keeps the end of the grid as its activity, which is honest
+  censoring, and loses its error, p-value and z instead.
 * Barcodes above 1024 (DNA) or 4096 (RNA) are dropped from the nuisance fit without conditioning on the
   truncation. Under 0.01% of barcodes, and scoring still reaches counts up to 131,072.
 
-Checked and found NOT to be problems, despite being raised:
+Raised, and measured to be harmless on these libraries -- in two cases only after the first reason given
+here turned out to be wrong, so read the measurement rather than the verdict:
 
-* The switch from the FFT PMF to a Gamma density at y = 0 cannot fire at low mu: it also requires mu < 200,
-  and jumps are capped, so the mean count must exceed 50 (RNA) or 207 (DNA) before it triggers.
+* The switch from the FFT PMF to a Gamma density does not fire where P(y = 0) still matters -- but not for
+  the reason first given here, which a second review corrected on 31 December. The condition is
+  `mu * g1 + 8 * sqrt(mu * g2) < NFFT / 2` with `NFFT = 8192`, and on an over-amplified replicate the
+  binding term is the eight standard deviations, not the mean, so the switch *can* arrive at a modest
+  number of molecules. What matters is `mu` in molecules, not `mu * g1` in reads, because P(y = 0) is
+  exp(-mu). Measured on OL26's own fits: the switch arrives at mu = 38 to 200 molecules depending on the
+  replicate -- GM12878 replicate 3, the most amplified at 32 reads a molecule, is the earliest at 38 --
+  where P(y = 0) is between 3e-17 and 1e-87. Benign here with a wide margin. A library amplified to about
+  70 reads a molecule would reach it near mu = 11, where P(y = 0) is 2e-5, which is no longer negligible;
+  check this before trusting the zero cell on one of those.
 * FFT wrap-around in `new_jumps` is reachable in principle; the posterior mass in the wrapping region of
   OL26 is 2.9e-32, and 7.5e-30 of what the step actually sums.
-* The `broad` floor does not integrate to 1, but the same constant multiplies every mu and cancels in every
-  ratio and in the EM.
+* The `broad` floor does not integrate to 1. Of `(1 - 1e-4) * out + 1e-4 * broad`, only the first factor is
+  multiplicative and cancels; the second is an additive term that does not, and is not meant to -- it is
+  the floor that stops one barcode moving `log L` without bound. It does not depend on `mu`, and it carries
+  a weight of 1e-4, so what it leaves is a relative shift of that order, below everything else noted here.
 """
 
 from __future__ import annotations
