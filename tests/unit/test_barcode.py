@@ -349,17 +349,28 @@ def test_the_summary_is_valid_json_with_the_options_it_ran_with(ran):
 # ---- the fit cache may never change an answer
 
 
+@pytest.fixture
+def fits():
+    """The cache itself is plain numpy, but it reads and writes `molecules.Dna`, and `molecules` imports
+    numba at the top. The `test` extra does not install numba -- only `barcode-model` does -- so without
+    this guard these tests fail in CI rather than skipping there like the rest of the barcode suite."""
+    pytest.importorskip("numba")
+    from mprasuite.barcode import fits as module
+
+    return module
+
+
 def _dna(kinds: int):
-    """A Dna of the right shape for `kinds` classes of barcode, with no meaning beyond that."""
+    """A Dna of the right shape for `kinds` classes of barcode, with no meaning beyond that.
+
+    Only called from tests that take the `fits` fixture, so numba is present by the time it runs."""
     from mprasuite.barcode import molecules
 
     return molecules.Dna(rate=np.full(2, 0.5), jumps=[np.array([0.1, 0.9]), np.array([0.2, 0.8])],
                          prior=np.full((kinds, len(molecules.LAM)), 1 / len(molecules.LAM)), spread=0.4)
 
 
-def test_a_cached_fit_is_read_back_as_it_was_written(tmp_path):
-    from mprasuite.barcode import fits
-
+def test_a_cached_fit_is_read_back_as_it_was_written(tmp_path, fits):
     before = _dna(3)
     fits._save(tmp_path / "x.npz", before, 3)
     after = fits._load(tmp_path / "x.npz", 3)
@@ -369,21 +380,17 @@ def test_a_cached_fit_is_read_back_as_it_was_written(tmp_path):
     assert after.spread == before.spread
 
 
-def test_a_fit_made_with_other_barcode_classes_is_refused_not_read(tmp_path):
+def test_a_fit_made_with_other_barcode_classes_is_refused_not_read(tmp_path, fits):
     """`prior` has a row per class and the kernels index it inside @njit with no bounds check, so reading
     a ten-class fit into a one-class run is an out-of-bounds read rather than an error."""
-    from mprasuite.barcode import fits
-
     fits._save(tmp_path / "x.npz", _dna(len(EDGES) + 1), len(EDGES) + 1)
     with pytest.raises(ValueError) as raised:
         fits._load(tmp_path / "x.npz", 1)
     assert "--dictionary" in str(raised.value) and "--refit" in str(raised.value)
 
 
-def test_a_fit_without_a_recorded_class_count_is_refused(tmp_path):
+def test_a_fit_without_a_recorded_class_count_is_refused(tmp_path, fits):
     """A file written before the count was part of it, or by hand. There is nothing to check it against."""
-    from mprasuite.barcode import fits
-
     path = tmp_path / "x.npz"
     fits._save(path, _dna(1), 1)
     with np.load(path, allow_pickle=False) as data:
@@ -393,10 +400,8 @@ def test_a_fit_without_a_recorded_class_count_is_refused(tmp_path):
         fits._load(path, 1)
 
 
-def test_the_cache_names_carry_the_class_count_so_the_two_never_collide(tmp_path):
+def test_the_cache_names_carry_the_class_count_so_the_two_never_collide(tmp_path, fits):
     """Without this, a run with --dictionary and one without write to the same names."""
-    from mprasuite.barcode import fits
-
     names = set()
     for kinds in (1, len(EDGES) + 1):
         fits._save(tmp_path / f"OL.k{kinds}.dna.npz", _dna(kinds), kinds)
@@ -436,6 +441,7 @@ def test_every_knot_is_backed_by_enough_oligos_or_by_the_whole_library():
 
 def test_an_oligo_still_climbing_at_the_end_of_the_grid_is_censored_not_missing():
     """It keeps the end of the grid, which is true, and loses its error and p-value, which are not."""
+    pytest.importorskip("numba")  # `run` reaches the kernels through `molecules`
     from mprasuite.barcode.run import without_a_summit
 
     curve = np.zeros((4, 9))
@@ -448,11 +454,9 @@ def test_an_oligo_still_climbing_at_the_end_of_the_grid_is_censored_not_missing(
     assert edge.tolist() == [False, True, True, False]
 
 
-def test_a_cached_fit_from_other_replicates_is_refused(tmp_path):
+def test_a_cached_fit_from_other_replicates_is_refused(tmp_path, fits):
     """The cache name carries the library, the cell type and the class count, but not how many replicates
     the fit was made from -- and the same cell type can be run with one left out of the condition file."""
-    from mprasuite.barcode import fits
-
     with pytest.raises(ValueError) as raised:
         fits._for_replicates(tmp_path / "x.npz", _dna(1), 3, "plasmid")
     assert "2 plasmid replicates and this run has 3" in str(raised.value)
