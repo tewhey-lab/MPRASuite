@@ -15,9 +15,17 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-PAIRS = 110  # variants; each has a reference and an alternative oligo
-CONTROLS = 60  # negative controls, so that there is something inactive to centre on
-BARCODES = 44  # per oligo
+# Sized so that the calibration runs, not only the part that is cheap. `calibrate.between` wants 60 barcodes
+# on an oligo and 200 active oligos before it will measure anything; with the 110 pairs and 44 barcodes this
+# had before, it returned "could not be measured" on every run here, so the path that carries the
+# between-replicate variance into the activity test was never executed at all.
+#
+# Its *skew* half needs 200 pairs with an active allele, which at a realistic active share of a third would
+# take about 570 variants and roughly triple what is already the slowest test in the suite. That half is
+# covered directly instead, in `tests/unit/test_barcode.py`, on arrays built for it.
+PAIRS = 360  # variants; each has a reference and an alternative oligo
+CONTROLS = 120  # negative controls, so that there is something inactive to centre on
+BARCODES = 64  # per oligo
 PLASMID, RNA = 3, 3  # replicates
 
 

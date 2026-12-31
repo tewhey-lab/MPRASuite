@@ -7,7 +7,9 @@ end, plus the comparison against the prototype's own output that the port was ac
 
 from __future__ import annotations
 
+import importlib
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -108,7 +110,52 @@ def test_capping_limits_one_dominant_barcode_but_leaves_the_rest():
     assert calibrate.capped(dna, np.ones(10), oligo, 1, cap=5.0).tolist() == [1.0] * 10
 
 
-def test_the_between_replicate_variance_is_zero_with_a_single_replicate():
+def test_a_knot_that_no_oligo_reaches_does_not_become_a_factor_of_zero():
+    """The self-test factor *divides* the test statistic, so a knot of 0 is an unbounded inflation.
+
+    `KNOTS` runs to an activity of 8 and a real library stops long before that: on a seventh of OL26 the top
+    three knots held 17, 3 and 0 oligos. The estimate there used to be whatever `total / max(weight, 1e-9)`
+    gave, which for an empty knot is 0, so every oligo interpolated against it had its likelihood ratio
+    multiplied by up to 26, and at the very top its p-value sent to exactly 0."""
+    rng = np.random.default_rng(0)
+    # a quiet library: nothing is active enough to reach the knots above 1
+    u = rng.normal(0.0, 0.4, 20_000)
+    factor = calibrate.inflation(rng.chisquare(1, 20_000), u)
+    assert np.isfinite(factor).all(), "an unreachable knot must not be NaN"
+    assert (factor >= 0.2).all(), "nor zero, nor small enough to inflate a statistic without bound"
+    # the knots past the data all take the value of the last one that had any, so interpolation is flat there
+    assert factor[-1] == factor[-2] == factor[-3]
+    # where there is data everywhere, a chi-square really is a chi-square and the factor is about 1
+    everywhere = calibrate.inflation(rng.chisquare(1, 60_000), rng.uniform(-1.5, 8, 60_000))
+    assert np.allclose(everywhere, 1.0, atol=0.15)
+
+
+def test_a_p_value_too_small_for_double_precision_keeps_its_order():
+    """`chi2.sf` is exactly 0 below about 1e-308, and -log10 of that is infinite.
+
+    The score then got capped at the largest finite value in the table, so the strongest oligos in the library
+    -- the deep, active ones a reader looks at first -- went flat at the top of the ranked list, while the FDR
+    came out as literal infinity, larger than the p-value it was computed from."""
+    pytest.importorskip("numba")  # results.py reaches the likelihood through run.py
+    from mprasuite.barcode.results import _score
+
+    z = np.array([2.0, 10.0, 30.0, 45.0, np.nan])
+    p = np.array([0.0455, 1.5e-23, 4.9e-198, 0.0, np.nan])  # the last underflowed
+    score = _score(p, z)
+    assert np.isfinite(score[:4]).all()
+    assert np.all(np.diff(score[:4]) > 0), "a larger statistic must score higher, including past the underflow"
+    assert score[3] == pytest.approx(441.3, abs=1.0)  # -log10 of the two-sided normal tail at z = 45
+    assert np.isnan(score[4])
+
+
+def test_a_between_replicate_variance_that_cannot_be_measured_is_not_a_variance_of_zero():
+    """It used to return 0.0 here, and `analyse` printed that as `sd of the activity 0.000`.
+
+    A failure to measure then read exactly like a measurement. On a seventh of OL26 both branches took this
+    path -- 186 active oligos and 55 pairs against the 200 the estimator needs -- and nothing said so. This is
+    the whole reason the function is reached by a test of its own: the simulated library in
+    `barcode_fixture.py` gives every oligo 44 barcodes and `between` wants 60, so the end-to-end runs never
+    enter the branch that measures anything."""
     n = 10
     oligo = np.repeat(np.arange(n), 100)
     rng = np.random.default_rng(3)
@@ -118,17 +165,48 @@ def test_the_between_replicate_variance_is_zero_with_a_single_replicate():
     (variance, _), (skew_variance, _) = calibrate.between(
         dna, rna, np.ones(2), np.ones(1), oligo, n, half, np.array([0]), np.array([1])
     )
-    assert variance == 0.0 and skew_variance == 0.0
+    assert np.isnan(variance) and np.isnan(skew_variance)
+
+
+def test_the_between_replicate_variance_is_measured_when_there_is_enough_to_measure_it():
+    """The other side of the branch above: enough oligos, enough replicates, and a real number comes back.
+
+    Each replicate is given a shift of its own that every barcode of that replicate shares, which is what the
+    estimator is for -- barcodes cannot see it, because they are all in every replicate."""
+    n, per, replicates = 900, 80, 4
+    oligo = np.repeat(np.arange(n), per)
+    rng = np.random.default_rng(5)
+    depth = rng.lognormal(0, 0.3, len(oligo))
+    shift = rng.normal(0, 0.4, (n, replicates))  # what differs between transfections
+    # the estimator only looks at oligos above an activity of 1, and wants 200 of them, so the library needs
+    # a real active population and not a single cloud: 500 dead, 400 at about five-fold
+    base = np.where(np.arange(n) < 500, 0.0, 2.5) + rng.normal(0, 0.2, n)
+    rate = np.exp2(base)[oligo, None] * np.exp2(shift[oligo, :])
+    dna = rng.poisson(40 * depth[:, None], (len(oligo), 2)).astype(float)
+    rna = rng.poisson(40 * depth[:, None] * rate).astype(float)
+    half = rng.integers(0, 2, len(oligo))
+    pairs = np.arange(n - n % 2).reshape(-1, 2)
+    (variance, _), (skew_variance, _) = calibrate.between(
+        dna, rna, np.ones(2), np.ones(replicates), oligo, n, half, pairs[:, 0], pairs[:, 1]
+    )
+    assert np.isfinite(variance) and variance > 0
+    assert np.isfinite(skew_variance) and skew_variance > 0
 
 
 # ---- the numba guard
 
 
-def test_the_message_for_a_missing_numba_names_the_extra():
-    from mprasuite.barcode import _numba
+def test_the_message_for_a_missing_numba_names_the_extra(monkeypatch):
+    """Asking the module for its message is no test of it: it refuses to import without numba, which is the whole point.
 
-    assert "mprasuite[barcode-model]" in _numba.HINT
-    assert "does not need it" in _numba.HINT
+    So the environment it describes is simulated here, which also makes the test say the same thing where numba is
+    installed and where it is not. `None` in sys.modules is what makes `import numba` raise."""
+    monkeypatch.setitem(sys.modules, "numba", None)
+    monkeypatch.delitem(sys.modules, "mprasuite.barcode._numba", raising=False)
+    with pytest.raises(ImportError) as raised:
+        importlib.import_module("mprasuite.barcode._numba")
+    assert "mprasuite[barcode-model]" in str(raised.value)
+    assert "does not need it" in str(raised.value)
 
 
 # ---- damaged and unsuitable input

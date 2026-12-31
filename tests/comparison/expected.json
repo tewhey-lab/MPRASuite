@@ -347,6 +347,117 @@
      "median_without_effect": 0.0075,
      "typical_error": 0.068
     }
+   },
+   "K562, 2-fold floor on every method": {
+    "MPRAmodel v2": {
+     "tested": 162,
+     "p_below_0.05_without_effect": 0.1416,
+     "calls": {
+      "0.1": 17,
+      "0.01": 17
+     },
+     "false_calls": {
+      "0.1": 0.0,
+      "0.01": 0.0
+     },
+     "found": {
+      "0.5": 0.0,
+      "1.0": 0.3889,
+      "2.0": 1.0
+     },
+     "found_with_5%_false": 0.9184,
+     "slope": 0.9464,
+     "median_without_effect": 0.0075,
+     "typical_error": 0.0686,
+     "95%_interval_holds": 0.858
+    },
+    "MPRAmodel v2, supported by the barcodes": {
+     "tested": 162,
+     "p_below_0.05_without_effect": 0.0354,
+     "calls": {
+      "0.1": 17,
+      "0.01": 17
+     },
+     "false_calls": {
+      "0.1": 0.0,
+      "0.01": 0.0
+     },
+     "found": {
+      "0.5": 0.0,
+      "1.0": 0.3889,
+      "2.0": 1.0
+     },
+     "found_with_5%_false": 0.898,
+     "slope": 0.9464,
+     "median_without_effect": 0.0075,
+     "typical_error": 0.0686,
+     "95%_interval_holds": 0.9506
+    },
+    "MPRAmodel, old method": {
+     "tested": 162,
+     "p_below_0.05_without_effect": 0.1416,
+     "calls": {
+      "0.1": 17,
+      "0.01": 17
+     },
+     "false_calls": {
+      "0.1": 0.0,
+      "0.01": 0.0
+     },
+     "found": {
+      "0.5": 0.0,
+      "1.0": 0.3889,
+      "2.0": 1.0
+     },
+     "found_with_5%_false": 0.9184,
+     "slope": 0.9463,
+     "median_without_effect": 0.008,
+     "typical_error": 0.0687,
+     "95%_interval_holds": 0.8457
+    },
+    "mpralm": {
+     "tested": 162,
+     "p_below_0.05_without_effect": 0.1327,
+     "calls": {
+      "0.1": 17,
+      "0.01": 17
+     },
+     "false_calls": {
+      "0.1": 0.0,
+      "0.01": 0.0
+     },
+     "found": {
+      "0.5": 0.0,
+      "1.0": 0.3889,
+      "2.0": 1.0
+     },
+     "found_with_5%_false": 0.9592,
+     "slope": 0.9463,
+     "median_without_effect": 0.0005,
+     "typical_error": 0.0693,
+     "95%_interval_holds": 0.858
+    },
+    "MPRAnalyze": {
+     "tested": 162,
+     "p_below_0.05_without_effect": 0.0177,
+     "calls": {
+      "0.1": 17,
+      "0.01": 17
+     },
+     "false_calls": {
+      "0.1": 0.0,
+      "0.01": 0.0
+     },
+     "found": {
+      "0.5": 0.0,
+      "1.0": 0.3889,
+      "2.0": 1.0
+     },
+     "found_with_5%_false": 0.9796,
+     "slope": 0.9462,
+     "median_without_effect": 0.0075,
+     "typical_error": 0.068
+    }
    }
   }
  },
@@ -363,9 +474,9 @@
      "MPRAnalyze": 460
     },
     "called": {
-     "MPRAmodel": 290,
-     "mpralm": 286,
-     "MPRAnalyze": 144
+     "MPRAmodel": 86,
+     "mpralm": 85,
+     "MPRAnalyze": 86
     },
     "pairs": [
      {
@@ -374,9 +485,9 @@
       "compared": 460,
       "pearson_r": 0.9999,
       "slope_b_to_a": 0.9995,
-      "called_by_both": 278,
-      "only_a": 12,
-      "only_b": 8,
+      "called_by_both": 85,
+      "only_a": 1,
+      "only_b": 0,
       "called_by_both_in_opposite_directions": 0
      },
      {
@@ -385,8 +496,8 @@
       "compared": 460,
       "pearson_r": 1.0,
       "slope_b_to_a": 1.0001,
-      "called_by_both": 144,
-      "only_a": 146,
+      "called_by_both": 86,
+      "only_a": 0,
       "only_b": 0,
       "called_by_both_in_opposite_directions": 0
      },
@@ -396,9 +507,9 @@
       "compared": 460,
       "pearson_r": 0.9999,
       "slope_b_to_a": 1.0007,
-      "called_by_both": 144,
-      "only_a": 142,
-      "only_b": 0,
+      "called_by_both": 85,
+      "only_a": 0,
+      "only_b": 1,
       "called_by_both_in_opposite_directions": 0
      }
     ]
@@ -455,49 +566,49 @@
  "emvars": {
   "K562": {
    "MPRAmodel v2": {
-    "called": 55,
-    "supported": 27
+    "called": 19,
+    "supported": 16
    },
    "MPRAmodel, old method": {
     "called": 52,
     "supported": 26
    },
    "mpralm": {
-    "called": 54,
-    "supported": 25
+    "called": 17,
+    "supported": 16
    },
    "MPRAnalyze": {
-    "called": 33,
-    "supported": 23
+    "called": 21,
+    "supported": 16
    }
   }
  },
  "without skew": {
   "K562": {
    "MPRAmodel v2": {
-    "called": 55,
-    "without skew": 17,
-    "in equal lists": 7
+    "called": 19,
+    "without skew": 3,
+    "in equal lists": 2
    },
    "MPRAmodel v2, supported by the barcodes": {
-    "called": 27,
-    "without skew": 1,
-    "in equal lists": 1
+    "called": 16,
+    "without skew": 0,
+    "in equal lists": 0
    },
    "MPRAmodel, old method": {
     "called": 52,
     "without skew": 20,
-    "in equal lists": 7
+    "in equal lists": 6
    },
    "mpralm": {
-    "called": 54,
-    "without skew": 22,
-    "in equal lists": 9
+    "called": 17,
+    "without skew": 3,
+    "in equal lists": 3
    },
    "MPRAnalyze": {
-    "called": 33,
-    "without skew": 9,
-    "in equal lists": 4
+    "called": 21,
+    "without skew": 5,
+    "in equal lists": 0
    }
   }
  },

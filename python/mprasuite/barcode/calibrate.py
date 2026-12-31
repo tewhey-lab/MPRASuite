@@ -41,11 +41,19 @@ def center(activity: np.ndarray, width: float = 0.05) -> float:
     return float(grid[density.argmax()])
 
 
-def inflation(lr: np.ndarray, u: np.ndarray, few: int = 300) -> np.ndarray:
+def inflation(lr: np.ndarray, u: np.ndarray, few: int = 300, floor: float = 0.2) -> np.ndarray:
     """How much larger the likelihood ratios of oligos tested against themselves are than they should be.
 
     By activity: the ratio of the means of min(LR, 10), interpolated between KNOTS (hat functions).
     A knot with fewer than `few` oligos takes the value of its neighbours as well.
+
+    The top knots reach past the activities a real library holds: on a seventh of OL26 the ten knots had
+    1229, 5676, 6044, 1620, 166, 49, 17, 3, 0 and 0 oligos. A knot that is still empty after borrowing from
+    its neighbours therefore takes the value of the nearest knot that was not, and 1.0 if there is no such
+    knot at all. Without that it returned 0, and because the factor *divides* the test statistic, that is an
+    unbounded inflation of the p-value of every oligo above it -- measured at 2x to 26x, and at the very top
+    exactly p = 0, for the strongest elements in the library and from knots estimated on no data. `floor`
+    bounds what a knot resting on a handful of oligos can do for the same reason.
     """
     ok = np.isfinite(lr) & np.isfinite(u)
     x = np.clip(np.interp(u[ok], KNOTS, np.arange(len(KNOTS))), 0, len(KNOTS) - 1)
@@ -63,7 +71,12 @@ def inflation(lr: np.ndarray, u: np.ndarray, few: int = 300) -> np.ndarray:
             near = [j for j in (k - 1, k + 1) if 0 <= j < len(KNOTS)]
             total[k] += total0[near].sum()
             weight[k] += weight0[near].sum()
-    return total / np.maximum(weight, 1e-9)
+    measured = weight > 0
+    factor = np.divide(total, weight, out=np.ones(len(KNOTS)), where=measured)
+    if measured.any():
+        nearest = np.flatnonzero(measured)[np.abs(np.flatnonzero(measured)[:, None] - np.arange(len(KNOTS))).argmin(0)]
+        factor = np.where(measured, factor, factor[nearest])
+    return np.maximum(factor, floor)
 
 
 def by_activity(factor: np.ndarray, u: np.ndarray) -> np.ndarray:
@@ -138,7 +151,11 @@ def between(
         )
     for a, b in both:
         if len(a) < 200 or replicates < 2:
-            out.append((0.0, np.nan))
+            # NaN, not 0.0: this is "could not be measured", and the caller says so. It used to return 0.0,
+            # which the log then printed as `sd ... 0.000` -- a failure that reads as a measurement. It is not
+            # a corner case: on a seventh of OL26 both branches took this path, because only 51% of oligos had
+            # both halves finite in every replicate, leaving 186 active ones and 55 pairs against the 200 here.
+            out.append((np.nan, np.nan))
             continue
         a, b = a - np.median(a, 0), b - np.median(b, 0)
         a = np.clip(a - a.mean(1, keepdims=True), -1, 1)

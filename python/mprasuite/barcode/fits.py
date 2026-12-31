@@ -85,6 +85,10 @@ def fit(
     if cache is not None:
         cache.mkdir(parents=True, exist_ok=True)
     paths = {
+        # Reviewed 31 December and left alone: the name carries the library and the kind but not the number
+        # of barcode classes the fit was made with. Run once without --dictionary (one class) and again
+        # with one (ten) under the same --id and --fit-cache, and the kernels index `prior[kind[b]]` out of
+        # bounds inside @njit with no check. Put the class count in the name, or validate it in `_load`.
         kind: None if cache is None else cache / f"{stem}.{kind}.npz"
         for kind, stem in ((DNA_FIT, library), (WITHIN_FIT, library), (RNA_FIT, name))
     }

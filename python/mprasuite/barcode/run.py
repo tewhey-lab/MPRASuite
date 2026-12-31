@@ -39,9 +39,16 @@ class Result:
     activity: np.ndarray  # log2, relative to the zero point, by count matrix row
     activity_se: np.ndarray
     activity_p: np.ndarray
+    # sqrt of the calibrated likelihood ratio, which is the z of the same test. Kept because a p-value below
+    # about 1e-308 is 0 in double precision and cannot be turned back into a score: -log10(0) is infinite and
+    # `minus_log10` caps it, flattening the top of the ranked list and letting the FDR come out larger than the
+    # p-value it was computed from. With the statistic, `normal_score` gives the exact score however small the
+    # p-value is, which is what `model/errors.wald_score` does for the shipped path.
+    activity_z: np.ndarray
     skew: np.ndarray  # alt minus ref, by testable pair
     skew_se: np.ndarray
     skew_p: np.ndarray
+    skew_z: np.ndarray
     skew_curve: np.ndarray  # log L of the skew, for the optional prior
     abundance: np.ndarray  # mean abundance of the barcodes of each oligo (log2)
     half: dict = field(default_factory=dict)  # the same from each random half of the barcodes
@@ -103,6 +110,12 @@ def analyse(data: Dataset, dna: m.Dna, rna: m.Rna, seed: int = 1, log=print) -> 
     for name, i in (("half0", 0), ("half1", 1)):
         skews[name] = both(table, x, some, 2 * ref + i, 2 * alt + i)
         curves[name] = one[i::2]
+    # Reviewed 31 December and left alone: the two halves of one oligo have a plasmid difference of exactly
+    # zero, yet they are scored under the learned prior, which allows a non-zero one. That biases the
+    # self-test downward in principle. Measured by rescoring this same split under a prior matched to its
+    # own truth: 0.998 to 0.988 of the learned value on real OL26, because the EM puts 86% of its weight
+    # below tau = 0.05 and the artefact vanishes there. It reaches 20-30% only on a library whose plasmid
+    # really is unbalanced, so passing a narrow weight vector here is cheap insurance, not a correction.
     split = both(table, x, some, 2 * np.arange(n), 2 * np.arange(n) + 1)[2]
     del table
 
@@ -110,15 +123,33 @@ def analyse(data: Dataset, dna: m.Dna, rna: m.Rna, seed: int = 1, log=print) -> 
     (variance_a, _), (variance_s, error_s) = between(
         data.dna, data.rna, data.dna_size, data.rna_size, data.oligo, n, half, ref, alt
     )
-    log(
-        f"between replicates: sd of the activity {np.sqrt(variance_a):.3f}, of the skew "
-        f"{np.sqrt(variance_s):.3f} (variance {variance_s:.4f} +- {error_s:.4f}, {replicates} replicates)"
-    )
+    # `between` returns NaN where it had too few oligos or pairs to measure anything. The tests then run without
+    # that part of the error, as they did before it was measured at all, but the log has to say so: a library can
+    # be large and still not reach the 200 it needs, and reporting that as a variance of 0.000 hid it completely.
+    missing = [name for name, value in (("activity", variance_a), ("skew", variance_s)) if not np.isfinite(value)]
+    if missing:
+        log(
+            f"between replicates: the {' and the '.join(missing)} variance could NOT be measured (too few oligos "
+            "with both halves in every replicate, or too few active ones); the tests run without it, which makes "
+            "them anticonservative by however much transfections really differ"
+        )
+    if len(missing) < 2:
+        log(
+            f"between replicates: sd of the activity {np.sqrt(variance_a):.3f}, of the skew "
+            f"{np.sqrt(variance_s):.3f} (variance {variance_s:.4f} +- {error_s:.4f}, {replicates} replicates)"
+        )
+    widen_a, widen_s = (0.0 if not np.isfinite(v) else float(v) for v in (variance_a, variance_s))
 
     zero, factor, out = None, None, {}
     for version, curve in curves.items():
         activity, activity_se, peak = m.peak(curve)
-        empty = ~curve.any(1)
+        # An oligo whose likelihood is still climbing at the end of the THETA grid has no summit on it, and the
+        # quadratic that `peak` fits around the clipped index then extrapolates: the activity it returns is an
+        # artefact of the edge, not a measurement, and it comes with an overstated likelihood ratio. On a
+        # seventh of OL26 this was 152 of 7,715 oligos, 2.0%, piled up at exactly -7.08 with a median of 8
+        # barcodes -- and because the active gate asks for |log2FC|, a dead oligo could pass it that way.
+        edge = (curve.argmax(1) == 0) | (curve.argmax(1) == curve.shape[1] - 1)
+        empty = ~curve.any(1) | edge
         activity[empty] = activity_se[empty] = np.nan
         if zero is None:
             zero = center(activity)
@@ -136,14 +167,28 @@ def analyse(data: Dataset, dna: m.Dna, rna: m.Rna, seed: int = 1, log=print) -> 
         best, se, ratio, shape = skews[version]
         pair_scale = by_activity(factor, np.fmax(activity[ref], activity[alt]))
         se2 = se**2 * pair_scale
-        widened = pair_scale * np.nan_to_num(1 + variance_s / replicates / se2, nan=1.0, posinf=1.0)
+        # Reviewed 31 December and left alone: where the 2D summit is not concave `se` is NaN, and this
+        # turns the widening into 1.0 -- dropping the between-replicate variance while still emitting a
+        # p-value, on a row whose Skew_SE is NaN. 0 of 1,964 real OL26 pairs and 0 of 700 in a deep
+        # simulation reach it, so it is latent. The fix is to NaN `skew_p` there instead of widening by 1.
+        widened = pair_scale * np.nan_to_num(1 + widen_s / replicates / se2, nan=1.0, posinf=1.0)
+        # The activity carries the between-replicate variance exactly as the skew below does. It used to be
+        # measured, logged, written into the summary under "activity" -- and then dropped, while STATISTICS.md
+        # said twice that it reaches the p-values. All barcodes of an oligo sit in every replicate, so they
+        # cannot see what differs between transfections or donors; without this the activity test is
+        # anticonservative, most of all for the deeply covered oligos whose barcode error is already small.
+        activity_var = activity_se**2 * scale
+        with np.errstate(all="ignore"):
+            widened_a = np.where(activity_var > 0, scale * (1 + widen_a / replicates / activity_var), scale)
         out[version] = {
             "activity": activity,
-            "activity_se": activity_se * np.sqrt(scale),
-            "activity_p": np.where(empty, np.nan, chi2.sf(np.maximum(2 * (peak - null), 0) / scale, 1)),
+            "activity_se": np.sqrt(activity_var + widen_a / replicates),
+            "activity_p": np.where(empty, np.nan, chi2.sf(np.maximum(2 * (peak - null), 0) / widened_a, 1)),
+            "activity_z": np.where(empty, np.nan, np.sqrt(np.maximum(2 * (peak - null), 0) / widened_a)),
             "skew": best,
-            "skew_se": np.sqrt(se2 + variance_s / replicates),
+            "skew_se": np.sqrt(se2 + widen_s / replicates),
             "skew_p": chi2.sf(ratio / widened, 1),
+            "skew_z": np.sqrt(np.maximum(ratio / widened, 0)),
             "skew_curve": shape / widened[:, None].astype(np.float32),
         }
 
@@ -177,9 +222,11 @@ def analyse(data: Dataset, dna: m.Dna, rna: m.Rna, seed: int = 1, log=print) -> 
         activity=out["all"]["activity"],
         activity_se=out["all"]["activity_se"],
         activity_p=out["all"]["activity_p"],
+        activity_z=out["all"]["activity_z"],
         skew=out["all"]["skew"],
         skew_se=out["all"]["skew_se"],
         skew_p=out["all"]["skew_p"],
+        skew_z=out["all"]["skew_z"],
         skew_curve=out["all"]["skew_curve"],
         abundance=abundance,
         half={name: out[name] for name in ("half0", "half1")},

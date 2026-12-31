@@ -390,6 +390,12 @@ have no such ending with the others. `<id>` is the library, `<cell>` a cell type
         results/<id>_<cell>_<date>.bed     activity as a genome browser track
         plots/                             figures
         <id>.model.json                    options, normalisation, numbers of active oligos and skewed variants
+        barcode/                           with --barcode_model
+          results/<id>_<cell>_activity_barcode_<date>.out
+                                           activity of every oligo from the barcode likelihood
+          results/<id>_<cell>_emVAR_barcode_<date>.out
+                                           allelic skew of every variant, with both random halves
+          <id>.barcode_model.json          options, the two calibration factors and what they were measured on
       methods/                             with --mpralm or --mpranalyze
         <id>_<cell>_activity_methods.tsv   activity of every oligo by each method, side by side
         <id>_<cell>_skew_methods.tsv       allelic skew of every variant by each method

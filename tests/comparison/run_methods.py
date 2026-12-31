@@ -160,12 +160,31 @@ def results_of(outdir: Path, library: str, kind: str, cell: str) -> dict[str, pd
 
 
 def known_answers(outdir: Path, libraries: list[Known]) -> dict:
-    """{kind: {cell type: {method: score}}}"""
+    """{kind: {cell type: {method: score}}}
+
+    Activity is scored twice, and both belong in the record because they answer different questions. By the FDR alone,
+    which is each method's own test and is what tells you whether that test is honest. And with the floor on the fold
+    change that `mprasuite model` is shipped with, asked of *every* method alike rather than of the model only, which
+    is what the calls look like in practice. The floor is not part of any test, so it enters only the three measures
+    about calling; `score` keeps it out of the rest."""
     scores = {}
     for library in libraries:
         found = results_of(outdir, library.name, library.kind, library.cell)
-        scores.setdefault(library.kind, {})[library.label] = {method: score(result, truth_of(outdir, library)) for method, result in found.items()}
+        truth = truth_of(outdir, library)
+        cells = scores.setdefault(library.kind, {})
+        cells[library.label] = {method: score(result, truth) for method, result in found.items()}
+        floor = floor_of(outdir, library.name) if library.kind == "activity" else 0.0
+        if floor > 0:
+            label = f"{library.label}, {2 ** floor:g}-fold floor on every method"
+            cells[label] = {method: score(result, truth, fold=floor) for method, result in found.items()}
     return scores
+
+
+def floor_of(outdir: Path, library: str) -> float:
+    """The |log2 fold change| the model asked of an active oligo, which the preset of this run decided."""
+    folder = folder_of(outdir, V2) / "results" / library / "model"
+    options = json.loads((folder / f"{library}.model.json").read_text())["options"]
+    return float(options.get("activity_fold") or 0.0)
 
 
 def truth_of(outdir: Path, library: Known) -> pd.Series:

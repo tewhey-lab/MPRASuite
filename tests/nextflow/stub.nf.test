@@ -136,6 +136,27 @@ nextflow_pipeline {
         }
     }
 
+    // Nothing else runs BARCODE_MODEL: its publish directory, its options and the dictionary of a library that
+    // starts at --counts are all only exercised here
+    test('the barcode model, from a count table and a dictionary') {
+        when {
+            params {
+                library = 'OLA'
+                counts = "$projectDir/tests/nextflow/data/OLA.count"
+                condition = "$projectDir/tests/nextflow/data/OLA_condition.txt"
+                attributes = "$projectDir/tests/nextflow/data/attributes.tsv"
+                dictionary = "$projectDir/tests/nextflow/data/dictionary.ct.parsed"
+                barcode_model = true
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            assert workflow.success
+            assert Runs.processes(metaDir) == [MODEL: 1, BARCODE_MODEL: 1, REPORT: 1]
+            assert Runs.published(outputDir).any { name -> name.startsWith('OLA/model/barcode/') }
+        }
+    }
+
     test('three libraries that start at different steps') {
         when {
             params {

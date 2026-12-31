@@ -179,8 +179,12 @@ def _rounded(value: float) -> float:
 # --- figure ----------------------------------------------------------------------------------------
 
 
-def plot(tables: Mapping[tuple[str, str], pd.DataFrame], level: Mapping[str, float], found: Mapping[str, dict] | None = None):
-    """The number of emVars of each method, and MPRAmodel against each other method: one row per cell type, one column per question and method."""
+def plot(tables: Mapping[tuple[str, str], pd.DataFrame], level: Mapping[str, float], found: Mapping[str, dict] | None = None,
+         fold: Mapping[str, float] | None = None):  # fmt: skip
+    """The number of emVars of each method, and MPRAmodel against each other method: one row per cell type, one column per question and method.
+
+    `fold` must be the one `side_by_side` and `agreement` were given, or the colours and the counts in the legend
+    disagree with the tables and the JSON of the same run."""
     from matplotlib.lines import Line2D
 
     from ..model.plots import BLUE, GREY, INK, MUTED, ORANGE, _figure, _labels  # matplotlib is slow to import
@@ -218,7 +222,9 @@ def plot(tables: Mapping[tuple[str, str], pd.DataFrame], level: Mapping[str, flo
                 ax.set_visible(False)
                 continue
             x, y = x[finite], y[finite]
-            own, other = (table[f"{m}_FDR"].to_numpy(dtype=float)[finite] <= level[kind.name] for m in (OWN, method))
+            smallest = (fold or {}).get(kind.name, 0.0)
+            own, other = (_called(table[f"{m}_FDR"], table[f"{m}_log2"], level[kind.name], smallest).to_numpy()[finite]
+                          for m in (OWN, method))  # fmt: skip
             limits = np.quantile(np.concatenate([x, y]), [0.0005, 0.9995]) + (-0.3, 0.3)
             verdict = np.select([own & other, own, other], [1, 2, 3], 0)
             # those that nobody calls first, the others in random order, so that no color hides another
@@ -236,8 +242,9 @@ def plot(tables: Mapping[tuple[str, str], pd.DataFrame], level: Mapping[str, flo
             if table[f"{method}_FDR"].isna().all():
                 ax.set_title(f"{cell}, {kind.name}: {r_text} (no p-values from {method})", loc="left", fontsize=9, weight="bold", color=INK)
                 continue
+            floor = f" and |log2FC| ≥ {smallest:g}" if kind is ACTIVITY and smallest > 0 else ""
             legend_title = (
-                f"Active, FDR ≤ {level[kind.name]:.0%}" if kind is ACTIVITY
+                f"Active, FDR ≤ {level[kind.name]:.0%}{floor}" if kind is ACTIVITY
                 else f"All-variant skew, FDR ≤ {level[kind.name]:.0%}"
             )
             ax.legend(handles=handles, loc="upper left", fontsize=7, frameon=False, labelcolor=INK, handletextpad=0.1, borderaxespad=0.1,
@@ -317,7 +324,7 @@ def compare_methods(model_summary, model_results, others, oligos, variants, outd
     with rcompat.complete_file(outdir / f"{library}.methods.json") as partial:
         partial.write_text(dumps_json(summary))
     if plots:
-        figure = plot({(cell, kind): table[~tests[kind].duplicated()] for (cell, kind), table in joined.items()}, level, found)
+        figure = plot({(cell, kind): table[~tests[kind].duplicated()] for (cell, kind), table in joined.items()}, level, found, fold)
         for suffix in ("png", "pdf"):
             figure.savefig(outdir / f"{library}.methods.{suffix}", facecolor="white")
 

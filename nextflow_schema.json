@@ -402,19 +402,19 @@
                     "type": "number",
                     "exclusiveMinimum": 0,
                     "maximum": 1,
-                    "commands": { "model": "--cutoff" },
+                    "commands": { "model": "--cutoff", "barcode-model": "--cutoff" },
                     "description": "Largest adjusted p-value of an active oligo."
                 },
                 "correction": {
                     "type": "string",
                     "enum": ["BH", "BF"],
-                    "commands": { "model": "--correction" },
+                    "commands": { "model": "--correction", "barcode-model": "--correction" },
                     "description": "Multiple testing correction used with --cutoff: Benjamini-Hochberg or Bonferroni."
                 },
                 "activity_fold": {
                     "type": "number",
                     "minimum": 0,
-                    "commands": { "model": "--activity-fold" },
+                    "commands": { "model": "--activity-fold", "barcode-model": "--activity-fold" },
                     "description": "Smallest |log2 fold change| of an active oligo, asked of the same allele as --cutoff. 0 turns the floor off, as in the presets of earlier releases."
                 },
                 "ttest": {
@@ -472,14 +472,14 @@
                 },
                 "exclude": {
                     "type": "string",
-                    "commands": { "model": "--exclude" },
+                    "commands": { "model": "--exclude", "barcode-model": "--exclude" },
                     "description": "Cell types to leave out, comma-separated."
                 },
                 "date": {
                     "type": "string",
                     "pattern": "^[0-9]{8}$",
                     "errorMessage": "must be a date as YYYYMMDD",
-                    "commands": { "model": "--date" },
+                    "commands": { "model": "--date", "barcode-model": "--date" },
                     "description": "Date in the result file names (YYYYMMDD). Default: the day the model ran."
                 },
                 "normalization_offsets": {

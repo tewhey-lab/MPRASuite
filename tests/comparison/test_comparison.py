@@ -211,6 +211,17 @@ def test_scores():
     assert filtered["p_below_0.05_without_effect"] == 0.2 and filtered["95%_interval_holds"] == 0.8
     # nothing is known about the barcodes of c
     assert score(result.assign(pvalue_holdout=holdout.drop("c"), se_holdout=0.25), truth)["calls"]["0.1"] == 3
+    # A fold floor is part of the rule a method is shipped with, so it belongs in the three measures about calling.
+    # a and b are called on a change of 0.4, so a floor of one doubling drops both, and with them two of the three
+    # false calls. Everything that is not about calling must be the number it was.
+    floored = score(result, truth, fold=1.0)
+    assert floored["calls"] == {"0.1": 4, "0.01": 4} and floored["false_calls"] == {"0.1": 0.25, "0.01": 0.25}
+    assert floored["found"] == {"1.0": 0.6}  # c, d and e are right and all reach the floor; f is called the wrong way
+    assert {name: floored[name] for name in floored if name not in ("calls", "false_calls", "found")} == {
+        name: found[name] for name in found if name not in ("calls", "false_calls", "found")
+    }
+    # a floor above every true effect leaves only the one oligo whose estimate overshoots it
+    assert score(result, truth, fold=1.1)["calls"] == {"0.1": 1, "0.01": 1}
 
 
 def test_calls_are_looked_up_in_the_other_windows():

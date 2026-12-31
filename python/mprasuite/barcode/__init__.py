@@ -16,6 +16,40 @@ This subpackage needs numba, which the rest of MPRASuite does not:
     from mprasuite.barcode import build, fit, analyse
 
 See `docs/STATISTICS.md` for what it does and does not buy, and `mprasuite barcode-model --help` to run it.
+
+Reviewed on 31 December, inside `molecules.py` and `pairs.py`, and deliberately not changed
+--------------------------------------------------------------------------------------------
+Those two files are the research prototype moved here with nothing altered but their imports, so that the
+two copies can be diffed line for line and the acceptance result -- the packaged code reproducing the
+prototype bit for bit on 14.2M barcodes of OL26 -- keeps meaning something. A comment in them would break
+that, so the findings about them live here. Each was checked against the code and against a run on a seventh
+of real OL26 (7,715 oligos, 2,026,357 barcodes); the measurement is given so the next reader need not repeat
+it, and knows what a "fix" would cost.
+
+Real, and left alone:
+
+* `fit_rna` freezes `total_rate` at its round-0 value for every outer round. The adjacent comment says why --
+  the scale of F and that of the rates are not separately identifiable -- so this is a constraint, not a slip.
+* `P(theta')` is never updated by EM: `others` is accumulated and then only summed. It is still derived from
+  the data each round, but `docs/STATISTICS.md` overstates it by saying everything is learned by EM.
+* `fit.share` omits the `w1 * w0 / total` term, biasing the wrong-oligo share down by a factor of (1 - dead).
+  `dead` is 0.0007 on OL26, so this is below the noise.
+* `fit_dna` line 224, `rate = rate / scale * scale`, is a literal no-op.
+* `peak` computes `top` from an unclipped `shift`. Where the summit is interior |shift| <= 0.5 and the clip
+  can never bind, so the reviewer's route to it is wrong; but the index is clipped to [1, n-2], so an oligo
+  whose likelihood still climbs at a THETA edge gets an unbounded extrapolation. That is 2.0% of OL26, and
+  `run.analyse` now refuses to report an activity for those rather than touching this file.
+* Barcodes above 1024 (DNA) or 4096 (RNA) are dropped from the nuisance fit without conditioning on the
+  truncation. Under 0.01% of barcodes, and scoring still reaches counts up to 131,072.
+
+Checked and found NOT to be problems, despite being raised:
+
+* The switch from the FFT PMF to a Gamma density at y = 0 cannot fire at low mu: it also requires mu < 200,
+  and jumps are capped, so the mean count must exceed 50 (RNA) or 207 (DNA) before it triggers.
+* FFT wrap-around in `new_jumps` is reachable in principle; the posterior mass in the wrapping region of
+  OL26 is 2.9e-32, and 7.5e-30 of what the step actually sums.
+* The `broad` floor does not integrate to 1, but the same constant multiplies every mu and cancels in every
+  ratio and in the EM.
 """
 
 from __future__ import annotations

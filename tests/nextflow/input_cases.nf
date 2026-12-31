@@ -193,6 +193,10 @@ workflow {
             [library: 'OLA', counts: "${packed(table('by_oligo.tsv', ['Oligo\tplasmid_r1\tK562_r1', 'oligo1\t1\t1']))},${packed(table('good.tsv', [file(counts).text]))}", attributes: attributes, condition: condition, mpranalyze: true],
             ['library OLA: --mpranalyze needs counts by barcode, but by_oligo.tsv.gz has no column Barcode'],
         ],
+        'counts by oligo for the barcode model': [
+            [library: 'OLA', counts: table('by_oligo3.tsv', ['Oligo\tplasmid_r1\tK562_r1', 'oligo1\t1\t1']), attributes: attributes, condition: condition, barcode_model: true],
+            ['library OLA: --barcode_model needs counts by barcode, but by_oligo3.tsv has no column Barcode'],
+        ],
         'counts by oligo for mpralm': [
             [library: 'OLA', counts: table('by_oligo2.tsv', ['Oligo\tplasmid_r1\tK562_r1', 'oligo1\t1\t1']), attributes: attributes, condition: condition, mpralm: true],
             [],

@@ -73,6 +73,21 @@ def test_commands_take_the_options_of_the_schema(name):
             assert accepts(target, spelling), f"mprasuite {target} does not take {spelling}"
 
 
+def workflow_commands() -> list[str]:
+    """The commands main.nf builds an option string for."""
+    line = re.search(r"^\s*def commands = \[(.*)\]$", (ROOT / "main.nf").read_text(), re.MULTILINE).group(1)
+    return re.findall(r"'([a-z-]+)'", line)
+
+
+@pytest.mark.parametrize("name", workflow_commands())
+def test_every_command_of_the_workflow_takes_a_preset(name):
+    """commandOptions() in subworkflows/local/parameters.nf puts --preset in front of every command it builds.
+
+    A command without one therefore fails the moment the pipeline reaches it, and nothing else notices until
+    then: `barcode-model` shipped that way."""
+    assert accepts(name, "--preset VALUE"), f"mprasuite {name} does not take --preset"
+
+
 @pytest.mark.parametrize("name", [name for name, spec in PARAMETERS.items() if "commands" in spec and spec["type"] != "boolean"])
 def test_commands_accept_every_value_that_the_schema_accepts(name):
     """Otherwise a wrong value is only found when its command runs, which may be hours later."""

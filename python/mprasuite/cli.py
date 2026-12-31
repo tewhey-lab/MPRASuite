@@ -13,6 +13,10 @@ from . import __version__
 
 # Avoid shared /tmp/matplotlib permission collisions or unwritable $HOME in containers/HPC
 os.environ.setdefault("MPLCONFIGDIR", os.path.join(tempfile.gettempdir(), f"matplotlib-{os.getuid()}-{os.getpid()}"))
+# The same for numba, which the barcode model compiles with cache=True: without a writable directory it stops with
+# "cannot cache function". No process id here, unlike matplotlib above, because the point of the cache is that the
+# next run finds it: compiling the kernels again costs minutes.
+os.environ.setdefault("NUMBA_CACHE_DIR", os.path.join(tempfile.gettempdir(), f"numba-{os.getuid()}"))
 
 # command name -> "module:function"; imported on use so that `mprasuite --help` stays fast
 COMMANDS = {

@@ -39,8 +39,11 @@ workflow MPRASUITE {
         counted.flatMap { library -> library.replicates.collect { replicate -> [library.id, replicate.name, replicate.fastqs] } },
         options['count-barcodes'],
     )
+    // Every library's dictionary, whether it is being counted or only modelled: COUNT_COMPILE joins on its own
+    // libraries and ignores the rest, and BARCODE_MODEL wants the dictionary of a library that starts at --counts too
     dictionaries = MATCH.out.dictionary.mix(
-        counted.filter { library -> library.dictionary }.map { library -> [library.id, library.dictionary] }
+        libraries.filter { library -> library.dictionary && !('match' in library.steps) }
+            .map { library -> [library.id, library.dictionary] }
     )
     // groupKey tells groupTuple how many replicates a library has, so that it goes on as soon as its own are done
     barcodes = COUNT_BARCODES.out.barcodes

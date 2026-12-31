@@ -49,6 +49,10 @@ def learn(l,u,rounds=300,extra=2.0):
         for k in range(K): r=(W[:,k]/t)[:,None]*p[k]*M; new[k]=r.sum(0)
         new[:,0]+=extra; p=new/new.sum(1,keepdims=True)
     return p
+# Reviewed 31 December and left alone: `below25`/`below50` use |S| < t - 1e-9 on bin *centres* spaced
+# 2D = 0.0625, so the +-0.25 and +-0.50 bins are dropped whole rather than counted by half. The columns
+# therefore report P(|s| < 0.219) and P(|s| < 0.469): a 12.5% and 6.25% error in the threshold, and only
+# with --prior. Fixing it means adding half the mass of the two edge bins.
 def posterior(l,u,p):
     P=(place(u)@p)@components(); q=P*np.exp(l-l.max(1,keepdims=True)); q/=q.sum(1,keepdims=True); mean=q@S; sd=np.sqrt(np.maximum(q@S**2-mean**2,0)); zero=q[:,HALF]*(p[:,0]@place(u).T/np.maximum(P[:,HALF],1e-300)); down,up=q[:,:HALF].sum(1),q[:,HALF+1:].sum(1); near=q[:,HALF]-zero; big={f'below{int(100*t)}':q[:,np.abs(S)<t-1e-9].sum(1) for t in (.25,.5)}; return dict(mean=mean,sd=sd,lfdr=zero,lfsr=zero+near/2+np.minimum(down,up),**big)
 

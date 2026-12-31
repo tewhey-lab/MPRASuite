@@ -26,6 +26,8 @@ module-name = "mprasuite._native"
 
 [tool.pytest.ini_options]
 testpaths = ["tests/unit", "tests/golden"]
+# tests/ is not a package, so `from tests.unit.barcode_fixture import ...` needs the root of the tree on the path
+pythonpath = ["."]
 markers = ["legacy: needs the legacy container", "slow: takes more than a few seconds"]
 
 [tool.ruff]

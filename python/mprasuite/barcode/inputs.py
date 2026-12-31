@@ -93,12 +93,20 @@ def build(library: Library, cell: str, dictionary: str | Path | None = None, war
             "the table given has one row per oligo, whose barcodes cannot be recovered"
         )
     n = len(counts.oligos)
+    # Reviewed 31 December, REAL and not yet fixed: only the first table is read, and then every replicate
+    # is looked up in it, so a library whose cell types arrive in separate --counts files (the ENCODE
+    # layout) stops with "'<replicate>' is not in list". Needs the barcode tables joined on the barcode
+    # text before the columns are ordered, which is more than a comment's worth of change.
     table = counts.barcodes[0]
     order = [table.names.index(name) for name in samples.names]
     rows, values = (np.concatenate(x) for x in zip(*((r, c[:, order]) for r, c in table.parts)))
     texts = np.concatenate(table.texts) if table.texts is not None else None
 
     # a barcode with no read anywhere carries nothing; the likelihood is conditioned on having been seen
+    # Reviewed 31 December and left alone: this spans every cell type, so a barcode seen only in another
+    # one is kept here. The likelihood re-filters, so no *value* changes, but `counted` (and with it the
+    # 40- and 60-barcode gates) and the length of the random `half` vector do, which moves every p-value
+    # stochastically. Only barcodes with no plasmid read can differ between cell types: 0.46% on OL26.
     seen = values.any(axis=1)
     rows, values = rows[seen], values[seen]
     if texts is not None:

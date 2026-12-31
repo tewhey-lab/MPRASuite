@@ -14,11 +14,17 @@ HIGH_PIP, LOW_PIP = (0.1, 0.5, 0.9), 0.01  # from each of the first, and below t
 RESAMPLED = 1000
 
 
-def score(result: pd.DataFrame, truth: pd.Series) -> dict:
+def score(result: pd.DataFrame, truth: pd.Series, fold: float = 0.0) -> dict:
     """`result` has the columns estimate, pvalue and perhaps se, by the IDs of `truth`. With the columns pvalue_holdout and se_holdout, only results are
     called that have the same FDR by the hold-out, too. What is said about p-values and intervals is then about those of the hold-out.
 
-    A call is false if there is no effect, or if it has the other direction."""
+    A call is false if there is no effect, or if it has the other direction.
+
+    `fold` is the smallest |estimate| the method requires of a call as well as the FDR, so that `calls`, `false_calls` and
+    `found` describe the method as it is shipped rather than its test alone. It is deliberately kept out of the other four
+    measures, which are not about calling: `p_below_0.05_without_effect` asks whether the test itself is honest, and gating
+    it on effect size would make the 5% it is compared against meaningless; `found_with_5%_false` is about the order of a
+    list, not a threshold; and the slope, the typical error and the interval are about estimation."""
     true = truth.reindex(result.index)
     known = true.notna() & np.isfinite(result["estimate"]) & result["pvalue"].notna()
     result, true = result[known], true[known]
@@ -27,12 +33,16 @@ def score(result: pd.DataFrame, truth: pd.Series) -> dict:
     effects = sorted(set(true.abs()) - {0})
     held_out = "pvalue_holdout" in result
     judged, se = (result["pvalue_holdout"], result["se_holdout"]) if held_out else (p, result.get("se", pd.Series(np.nan, p.index)))
+    def called(level: float) -> pd.Series:
+        passed = fdr <= level
+        return passed & (estimate.abs() >= fold) if fold > 0 else passed
+
     out = {
         "tested": len(p),
         "p_below_0.05_without_effect": _share(judged[nothing & judged.notna()] < 0.05),
-        "calls": {str(level): int((fdr <= level).sum()) for level in LEVELS},
-        "false_calls": {str(level): _share(~right[fdr <= level]) for level in LEVELS},
-        "found": {str(size): _share(((fdr <= LEVELS[0]) & right)[true.abs() == size]) for size in effects},
+        "calls": {str(level): int(called(level).sum()) for level in LEVELS},
+        "false_calls": {str(level): _share(~right[called(level)]) for level in LEVELS},
+        "found": {str(size): _share((called(LEVELS[0]) & right)[true.abs() == size]) for size in effects},
         "found_with_5%_false": _found_in_order(_order(result), right.to_numpy(), nothing.to_numpy()),
         # a regression on the truth, which has no error
         "slope": round(float(np.polyfit(true, estimate, 1)[0]), 4) if effects else None,

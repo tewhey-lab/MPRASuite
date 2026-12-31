@@ -14,7 +14,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from ..model.errors import adjusted_score, log_fdr
+from ..model.errors import TINY, adjusted_score, log_fdr, normal_score
 from ..model.skew import _VARIANT_COLUMNS, minus_log10
 from .inputs import Dataset
 from .run import Result
@@ -24,6 +24,22 @@ SKEW_COLUMNS = [
     "Log2Skew", "Skew_SE", "skewStat", "Skew_logP", "Skew_logFDR", "Skew_logFDR_act",
 ]  # fmt: skip
 PRIOR_COLUMNS = ["Log2Skew_shrunk", "Skew_shrunk_SE", "Skew_lfdr", "Skew_lfsr", "Skew_below25", "Skew_below50"]
+
+
+def _score(p: np.ndarray, z: np.ndarray) -> np.ndarray:
+    """-log10 of a p-value, exact also where it is too small for double precision.
+
+    `chi2.sf` returns exactly 0 below about 1e-308, which is reached by the best-covered, most active oligos --
+    4 of 7,715 in one real excerpt, and far more in a deeply sequenced active cell type. `minus_log10` then caps
+    the score at the largest finite value in the table, so the top of the ranked list goes flat in exactly the
+    place a reader looks first. `z` is the square root of the same calibrated likelihood ratio, and a chi-square
+    with one degree of freedom is the square of a standard normal, so `normal_score(z)` is the identical test
+    computed in logs. `model/errors.wald_score` does this for the shipped model.
+    """
+    score = minus_log10(p)
+    tiny = np.isfinite(z) & (np.nan_to_num(p, nan=1.0) < TINY)
+    score[tiny] = normal_score(z[tiny])
+    return score
 
 
 def _means(data: Dataset) -> tuple[np.ndarray, np.ndarray]:
@@ -46,7 +62,7 @@ def activity_table(data: Dataset, result: Result, oligos: list[str]) -> pd.DataF
         "log2FoldChange": result.activity,
         "lfcSE": result.activity_se,
         "pvalue": p,
-        "padj": 10.0 ** -log_fdr(np.nan_to_num(p, nan=1.0)),
+        "padj": 10.0 ** -log_fdr(p, np.isfinite(p)),
     })  # fmt: skip
 
 
@@ -68,8 +84,8 @@ def skew_table(
     ctrl_mean, exp_mean = _means(data)
     activity_p = result.activity_p
     tests = float(np.isfinite(activity_p).sum())
-    score = minus_log10(activity_p)
-    adjusted = adjusted_score(np.nan_to_num(activity_p, nan=1.0), score)
+    score = _score(activity_p, result.activity_z)
+    adjusted = adjusted_score(activity_p, score, np.isfinite(activity_p))
     for allele, rows in (("A", ref), ("B", alt)):
         out[f"{allele}_Ctrl_Mean"] = ctrl_mean[rows]
         out[f"{allele}_Exp_Mean"] = exp_mean[rows]
@@ -77,6 +93,9 @@ def skew_table(
         out[f"{allele}_log2FC_SE"] = result.activity_se[rows]
         out[f"{allele}_logP"] = score[rows]
         out[f"{allele}_logPadj_BH"] = adjusted[rows]
+        # Reviewed 31 December and left alone: `tests` counts tested *oligos*, where STATISTICS.md says
+        # distinct variant tests. There are about twice as many oligos as pairs, so this is roughly 0.3
+        # too small -- a *stricter* gate, not a looser one -- and it only applies with --correction BF.
         out[f"{allele}_logPadj_BF"] = (score[rows] - np.log10(max(tests, 1.0))).clip(min=0)
 
     p = result.skew_p
@@ -86,15 +105,21 @@ def skew_table(
     out["Skew_SE"] = result.skew_se
     with np.errstate(all="ignore"):
         out["skewStat"] = result.skew / result.skew_se
-    out["Skew_logP"] = minus_log10(p)
+    out["Skew_logP"] = _score(p, result.skew_z)
     threshold = -np.log10(cutoff)
     active = (out[[f"A_logPadj_{correction}", f"B_logPadj_{correction}"]].to_numpy() >= threshold)
     if fold > 0:
         active = active & (np.abs(out[["A_log2FC", "B_log2FC"]].to_numpy()) >= fold)
     active = active.any(axis=1)
+    # Reviewed 31 December and left alone: `model/skew.py` calls `pairs.distinct()` before adjusting, so two
+    # pairs with identical count rows count once; this does not, which `docs/STATISTICS.md` says it should.
+    # Measured on a seventh of OL26: 0 duplicate (ref, alt) pairs of 1,964, so it changes nothing on an
+    # ordinary library and only bites a haplotype design. Worth doing; not worth doing blind.
     for column, among in (("Skew_logFDR", None), ("Skew_logFDR_act", active[tested])):
         values = np.full(len(p), np.nan)
-        values[tested] = log_fdr(p[tested], among)
+        # adjusted_score, not log_fdr: where p underflowed to 0 the latter returns inf, so a variant
+        # ended up with an FDR stronger than its own p-value. This is what the shipped path does.
+        values[tested] = adjusted_score(p[tested], out["Skew_logP"].to_numpy()[tested], among)
         out[column] = values
     del place
 

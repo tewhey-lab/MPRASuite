@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import time
 from datetime import date as date_type
 from pathlib import Path
@@ -10,7 +9,7 @@ from pathlib import Path
 import click
 import numpy as np
 
-from .. import rcompat
+from .. import dumps_json, presets, rcompat
 
 
 def _files(ctx, param, value):
@@ -47,16 +46,20 @@ def _files(ctx, param, value):
 @click.option("--cutoff", type=click.FloatRange(0, 1, min_open=True), default=0.01, show_default=True,
               help="Adjusted activity p-value at which an allele counts as active, for Skew_logFDR_act.")  # fmt: skip
 @click.option("--correction", type=click.Choice(["BH", "BF"]), default="BH", show_default=True)
-@click.option("--activity-fold", type=click.FloatRange(min=0), default=1.0, show_default=True,
-              help="Doublings of activity an allele needs as well; 0 turns the floor off.")  # fmt: skip
+@click.option("--activity-fold", type=click.FloatRange(min=0), default=None, show_default="the preset's",
+              help="Doublings of activity an allele needs as well; 0 turns the floor off. The same floor "
+                   "`mprasuite model` uses, so that the two methods call the same alleles active.")  # fmt: skip
 @click.option("--exclude", default="", help="Cell types to leave out, comma-separated.")
 @click.option("--sample", type=click.IntRange(min=1000), default=500_000, show_default=True,
               help="Barcodes drawn when the noise is learned.")  # fmt: skip
 @click.option("--seed", type=int, default=1, show_default=True, help="For the two random halves.")
 @click.option("--date", help="Date in file names, YYYYMMDD.  [default: today]")
+@click.option("--preset", default="v2", show_default=True,
+              help="Named behaviour or ENCODE accession. No released file was made with this method, so the "
+                   "preset only decides --activity-fold here and is recorded with the results.")  # fmt: skip
 @click.option("--threads", type=click.IntRange(min=0), default=0, show_default="all cores")
 def barcode_model(counts, attributes, condition, library, outdir, dictionary, neg_ctrl, pos_ctrl, fit_cache,
-                  refit, prior, cutoff, correction, activity_fold, exclude, sample, seed, date, threads):
+                  refit, prior, cutoff, correction, activity_fold, exclude, sample, seed, date, preset, threads):
     """Activity and allelic skew from a likelihood for every single barcode.
 
     This is the slow, accurate option: hours of CPU for a dataset where `mprasuite model` takes seconds. It
@@ -67,11 +70,14 @@ def barcode_model(counts, attributes, condition, library, outdir, dictionary, ne
     It needs a barcode-level count table, not the oligo-level one, and numba:
     `pip install 'mprasuite[barcode-model]'`.
     """
+    # imported here, not at the top, so that `mprasuite --help` works without numba installed
+    from ._numba import njit  # noqa: F401  -- its one job is to fail with an instruction if numba is missing
+
     if threads:
         import numba
 
-        numba.set_num_threads(threads)
-    # imported here, not at the top, so that `mprasuite --help` works without numba installed
+        # A scheduler may give the task more CPUs than numba is willing to use; asking for more raises.
+        numba.set_num_threads(min(threads, numba.config.NUMBA_DEFAULT_NUM_THREADS))
     from ..model.inputs import read_condition
     from ..model.pipeline import load_library
     from .fits import fit
@@ -83,6 +89,14 @@ def barcode_model(counts, attributes, condition, library, outdir, dictionary, ne
     out = Path(outdir)
     out.mkdir(parents=True, exist_ok=True)
     stamp = date or date_type.today().strftime("%Y%m%d")
+    if not (len(stamp) == 8 and stamp.isdigit()):
+        raise click.BadParameter(f"{stamp!r} is not of the form YYYYMMDD", param_hint="--date")
+    try:
+        preset = presets.resolve(preset)
+        if activity_fold is None:
+            activity_fold = presets.options(preset, "model")["activity_fold"]
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
     samples = read_condition(condition)
     left_out = [c.strip() for c in exclude.split(",") if c.strip()]
     if left_out:
@@ -117,6 +131,7 @@ def barcode_model(counts, attributes, condition, library, outdir, dictionary, ne
         "library": library,
         "date": stamp,
         "method": "barcode model",
+        "preset": preset,
         "options": {
             "dictionary": str(dictionary) if dictionary else None,
             "prior": bool(prior),
@@ -131,13 +146,20 @@ def barcode_model(counts, attributes, condition, library, outdir, dictionary, ne
     }
     path = out / f"{library}.barcode_model.json"
     with rcompat.complete_file(path) as partial:
-        Path(partial).write_text(json.dumps(summary, indent=2, default=_plain))
+        Path(partial).write_text(dumps_json(_plain(summary)))
     click.echo(f"wrote {path} ({summary['seconds']:.0f} s)")
 
 
 def _plain(value):
-    if isinstance(value, (np.integer, np.floating)):
-        return value.item()
+    """Arrays to lists, so that `dumps_json` sees only what it sanitizes.
+
+    It writes `null` for a value that is not finite, where `json.dumps` would write the token `NaN`, which is
+    not JSON and which every reader of these files would choke on. `v` is NaN on a library too small to measure
+    it, so this is reachable."""
     if isinstance(value, np.ndarray):
         return value.tolist()
-    raise TypeError(f"cannot serialise {type(value).__name__}")
+    if isinstance(value, dict):
+        return {name: _plain(item) for name, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_plain(item) for item in value]
+    return value

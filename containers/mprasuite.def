@@ -41,12 +41,14 @@ Stage: final
     apt-get update
     apt-get install -y --no-install-recommends procps
     rm -rf /var/lib/apt/lists/*
-    pip install --no-cache-dir /wheels/*.whl
+    # numba is the optional extra of `mprasuite barcode-model`; the rest of the suite does not need it
+    pip install --no-cache-dir /wheels/*.whl 'numba>=0.59'
     rm -r /wheels
     mprasuite --version
 
 %environment
     export MPLCONFIGDIR="${TMPDIR:-/tmp}/matplotlib-${USER:-$(id -u)}-$$"
+    export NUMBA_CACHE_DIR="${TMPDIR:-/tmp}/numba-$(id -u)"
 
 %runscript
     exec mprasuite "$@"

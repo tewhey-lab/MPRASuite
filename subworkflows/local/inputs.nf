@@ -36,8 +36,9 @@ def planLibraries(values) {
 
     def requested = values.step ? values.step.tokenize(',') : null
     def planned = libraries.collect { library -> library + chooseSteps(library, requested, problems) }
-    if (values.mpranalyze)
-        planned.findAll { library -> 'model' in library.steps }.each { library -> checkBarcodes(library, problems) }
+    def by_barcode = [mpranalyze: values.mpranalyze, barcode_model: values.barcode_model].findAll { _name, on -> on }
+    if (by_barcode)
+        planned.findAll { library -> 'model' in library.steps }.each { library -> checkBarcodes(library, by_barcode.keySet(), problems) }
     stopOn(problems)
     return planned
 }
@@ -233,10 +234,12 @@ def checkCondition(library, problems) {
     }
 }
 
-// MPRAnalyze groups the barcodes, so counts that are already summed by oligo are of no use to it
-def checkBarcodes(library, problems) {
+// MPRAnalyze groups the barcodes and the barcode model gives every one its own likelihood, so counts that are
+// already summed by oligo are of no use to either
+def checkBarcodes(library, wanted, problems) {
+    def asked = wanted.collect { name -> "--${name}" }.join(' and ')
     [library.counts].flatten().findAll { table -> table && !('Barcode' in firstLine(table).tokenize('\t')) }.each { table ->
-        problems << "library ${library.id}: --mpranalyze needs counts by barcode, but ${table.name} has no column Barcode"
+        problems << "library ${library.id}: ${asked} needs counts by barcode, but ${table.name} has no column Barcode"
     }
 }
 

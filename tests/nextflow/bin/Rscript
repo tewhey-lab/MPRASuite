@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Stands in for Rscript in the workflow tests: bin/mpralm.R and bin/mpranalyze.R.
 
-Checks the arguments against the line `needed <- c(...)` of the script, and that the files are there. Writes tables with the right
-names. Each call is recorded in $MPRASUITE_CALLS/<method>.<library>_<cell type>.json, as those of the other stand-in are."""
+Checks the arguments against the lines `needed <- c(...)` and `optional <- c(...)` of the script, and that the files are there.
+Writes tables with the right names. Each call is recorded in $MPRASUITE_CALLS/<method>.<library>_<cell type>.json, as those of
+the other stand-in are."""
 
 import json
 import os
@@ -15,11 +16,21 @@ method = Path(script).stem
 if arguments == ["--version"]:
     print("0.0-fake")
     sys.exit()
-needed = re.findall(r'"(\w+)"', re.search(r"^needed <- c\((.*)\)$", Path(script).read_text(), re.MULTILINE).group(1))
+VALUES = ("prefix", "threads", "replicates", "min-dna")  # arguments whose value is not the name of a file
+
+
+def declared(word: str, text: str) -> list[str]:
+    """The names in the line `word <- c("a", "b")` of the script; none if it has no such line. Hyphens included: --min-dna."""
+    line = re.search(rf"^{word} <- c\((.*)\)$", text, re.MULTILINE)
+    return re.findall(r'"([\w-]+)"', line.group(1)) if line else []
+
+
+text = Path(script).read_text()
+needed, optional = declared("needed", text), declared("optional", text)
 given = {name.removeprefix("--"): value for name, value in zip(arguments[::2], arguments[1::2], strict=True)}
-if set(given) != set(needed):
-    sys.exit(f"Error: {method}.R needs {needed}, got {list(given)}")
-options = {name: value for name, value in given.items() if name in ("prefix", "threads", "replicates")}
+if not set(needed) <= set(given) <= set(needed) | set(optional):
+    sys.exit(f"Error: {method}.R needs {needed} and takes {optional}, got {list(given)}")
+options = {name: value for name, value in given.items() if name in VALUES}
 if os.environ.get("R_LIBS_USER") != "/.Rlibs" or os.environ.get("R_PROFILE_USER") != "/.Rprofile":
     sys.exit("Error: the task would use the user's own R packages and settings")
 files = {name: value for name, value in given.items() if name not in options}
